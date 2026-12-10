@@ -22,7 +22,7 @@ import {
   Transaction,
   VersionedTransaction,
 } from "@solana/web3.js";
-import { AiCloudClient, AiCloudProgram, pdas } from "../src/index.ts";
+import { AiCloudClient, AiCloudProgram, fetchUnverifiedJson, pdas } from "../src/index.ts";
 
 const RPC = process.env.RPC_URL ?? "http://127.0.0.1:8899";
 const SERVER = process.env.SERVER_URL ?? "http://127.0.0.1:8080";
@@ -66,7 +66,8 @@ async function main() {
   const user = as(userKp);
 
   step(1, "Operator reads its own enclave's identity");
-  const boot = await (await fetch(`${SERVER}/v1/attestation?nonce=${"00".repeat(32)}`)).json();
+  // The operator reads its own gateway, so there is no attestation check here.
+  const boot: any = await fetchUnverifiedJson(`${SERVER}/v1/attestation?nonce=${"00".repeat(32)}`);
   console.log(`    measurement ${boot.measurement}\n    signer      ${boot.signer}`);
 
   step(2, "Admin approves the enclave image measurement");
@@ -101,6 +102,9 @@ async function main() {
   });
   const report = await client.connect();
   console.log(`    attestation ok (tee=${report.tee})`);
+  if (SERVER.startsWith("https://")) {
+    console.log(`    TLS pinned to attested key ${report.tls_spki_sha256.slice(0, 16)}…`);
+  }
   for (const prompt of ["hello from solana", "what is a TEE?"]) {
     const res = await client.chat([{ role: "user", content: prompt }]);
     const r = res.ai_cloud_receipt;
@@ -109,7 +113,7 @@ async function main() {
   }
 
   step(6, "Operator settles with the enclave's latest signed receipt");
-  const latest = await (await fetch(`${SERVER}/v1/sessions/${session.toBase58()}`)).json();
+  const latest: any = await fetchUnverifiedJson(`${SERVER}/v1/sessions/${session.toBase58()}`);
   await operator.settleUsage(latest);
   const s = await user.fetchSession(session);
   console.log(`    deposited=${s!.deposited} spent=${s!.spent} lamports (receipt verified onchain)`);
@@ -123,6 +127,7 @@ async function main() {
     console.log("    rejected (Ed25519 signature check failed)");
   }
 
+  await client.close();
   console.log("\nDone.");
 }
 
