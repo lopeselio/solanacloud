@@ -1,0 +1,17 @@
+[Unit]
+Description=solana-ai-cloud enclave gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/ai-cloud-server
+Environment=BACKEND=echo
+Environment=ATTESTATION=azure-snp
+Environment=PRICE_PER_1K_TOKENS=10000
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/ai-cloud-server/.venv/bin/python -m ai_cloud_server --port 8080
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
