@@ -1,9 +1,13 @@
-import { AnchorProvider, BN, Program } from "@coral-xyz/anchor";
+import anchor from "@coral-xyz/anchor";
+import type { AnchorProvider, Program as AnchorProgram } from "@coral-xyz/anchor";
 import { PublicKey } from "@solana/web3.js";
 import idl from "./idl/ai_cloud.json" with { type: "json" };
 import type { AiCloud } from "./idl/ai_cloud.js";
 import { bytesToHex, hexToBytes } from "./crypto.js";
 import type { ExpectedEnclave } from "./types.js";
+
+// Anchor is CommonJS; Node's ESM loader only exposes its default export.
+const { BN, Program } = anchor;
 
 export const PROGRAM_ID = new PublicKey(idl.address);
 
@@ -24,12 +28,12 @@ export interface OnchainEnclave extends ExpectedEnclave {
   operator: PublicKey;
   model: string;
   endpoint: string;
-  pricePer1kTokens: number;
+  pricePerThousandTokens: number;
 }
 
 /** Thin typed wrapper over the `ai_cloud` Anchor program. */
 export class AiCloudProgram {
-  readonly program: Program<AiCloud>;
+  readonly program: AnchorProgram<AiCloud>;
 
   constructor(readonly provider: AnchorProvider) {
     this.program = new Program<AiCloud>(idl as AiCloud, provider);
@@ -53,7 +57,7 @@ export class AiCloudProgram {
       measurement: measurementHex,
       model: e.model,
       endpoint: e.endpoint,
-      pricePer1kTokens: e.pricePer1kTokens.toNumber(),
+      pricePerThousandTokens: e.pricePerThousandTokens.toNumber(),
     };
   }
 
@@ -79,14 +83,14 @@ export class AiCloudProgram {
     signer: PublicKey;
     model: string;
     endpoint: string;
-    pricePer1kTokens: number;
+    pricePerThousandTokens: number;
   }) {
     return this.program.methods
       .registerEnclave({
         signer: args.signer,
         model: args.model,
         endpoint: args.endpoint,
-        pricePer1kTokens: new BN(args.pricePer1kTokens),
+        pricePerThousandTokens: new BN(args.pricePerThousandTokens),
       })
       .accountsPartial({ operator: this.wallet, measurement: pdas.measurement(args.measurementHex) })
       .rpc();
