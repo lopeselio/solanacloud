@@ -8,7 +8,7 @@ An experiment: a private AI inference cloud on Solana. It is modeled on NEAR AI 
 - **Private routing and agent state (planned):** MagicBlock Private Ephemeral Rollups.
 - **Private payments (planned):** we still have to evaluate this layer.
 
-> Status: **Phase 2b**. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. This is not production-safe yet: app code is not measured and there is no TLS (see docs/architecture.md).
+> Status: **Phase 2b**. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. This is not production-safe yet: the gateway's app code is not measured (see docs/architecture.md).
 
 ## Layout
 
