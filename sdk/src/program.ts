@@ -1,0 +1,123 @@
+import { AnchorProvider, BN, Program } from "@coral-xyz/anchor";
+import { PublicKey } from "@solana/web3.js";
+import idl from "./idl/ai_cloud.json" with { type: "json" };
+import type { AiCloud } from "./idl/ai_cloud.js";
+import { bytesToHex, hexToBytes } from "./crypto.js";
+import type { ExpectedEnclave } from "./types.js";
+
+export const PROGRAM_ID = new PublicKey(idl.address);
+
+const enc = (s: string) => Buffer.from(s);
+
+export const pdas = {
+  config: () => PublicKey.findProgramAddressSync([enc("config")], PROGRAM_ID)[0],
+  measurement: (hashHex: string) =>
+    PublicKey.findProgramAddressSync([enc("measurement"), hexToBytes(hashHex)], PROGRAM_ID)[0],
+  enclave: (operator: PublicKey) =>
+    PublicKey.findProgramAddressSync([enc("enclave"), operator.toBuffer()], PROGRAM_ID)[0],
+  session: (user: PublicKey, enclave: PublicKey) =>
+    PublicKey.findProgramAddressSync([enc("session"), user.toBuffer(), enclave.toBuffer()], PROGRAM_ID)[0],
+};
+
+export interface OnchainEnclave extends ExpectedEnclave {
+  address: PublicKey;
+  operator: PublicKey;
+  model: string;
+  endpoint: string;
+  pricePer1kTokens: number;
+}
+
+/** Thin typed wrapper over the `ai_cloud` Anchor program. */
+export class AiCloudProgram {
+  readonly program: Program<AiCloud>;
+
+  constructor(readonly provider: AnchorProvider) {
+    this.program = new Program<AiCloud>(idl as AiCloud, provider);
+  }
+
+  get wallet(): PublicKey {
+    return this.provider.wallet.publicKey;
+  }
+
+  /** Reads the enclave + measurement and fails unless both are usable. */
+  async fetchEnclave(address: PublicKey): Promise<OnchainEnclave> {
+    const e = await this.program.account.enclave.fetch(address);
+    if (!e.active) throw new Error("enclave is inactive");
+    const measurementHex = bytesToHex(Uint8Array.from(e.measurement));
+    const m = await this.program.account.measurement.fetch(pdas.measurement(measurementHex));
+    if (!m.approved) throw new Error("enclave measurement has been revoked");
+    return {
+      address,
+      operator: e.operator,
+      signer: e.signer.toBase58(),
+      measurement: measurementHex,
+      model: e.model,
+      endpoint: e.endpoint,
+      pricePer1kTokens: e.pricePer1kTokens.toNumber(),
+    };
+  }
+
+  async fetchSession(address: PublicKey) {
+    return this.program.account.session.fetchNullable(address);
+  }
+
+  // ── admin ──────────────────────────────────────────────────────────────
+  initialize() {
+    return this.program.methods.initialize().accountsPartial({ admin: this.wallet }).rpc();
+  }
+
+  approveMeasurement(hashHex: string, label: string) {
+    return this.program.methods
+      .approveMeasurement(Array.from(hexToBytes(hashHex)), label)
+      .accountsPartial({ admin: this.wallet })
+      .rpc();
+  }
+
+  // ── operator ───────────────────────────────────────────────────────────
+  registerEnclave(args: {
+    measurementHex: string;
+    signer: PublicKey;
+    model: string;
+    endpoint: string;
+    pricePer1kTokens: number;
+  }) {
+    return this.program.methods
+      .registerEnclave({
+        signer: args.signer,
+        model: args.model,
+        endpoint: args.endpoint,
+        pricePer1kTokens: new BN(args.pricePer1kTokens),
+      })
+      .accountsPartial({ operator: this.wallet, measurement: pdas.measurement(args.measurementHex) })
+      .rpc();
+  }
+
+  settleUsage(session: PublicKey, cumulativeSpent: number) {
+    return this.program.methods
+      .settleUsage(new BN(cumulativeSpent))
+      .accountsPartial({ operator: this.wallet, session })
+      .rpc();
+  }
+
+  // ── user ───────────────────────────────────────────────────────────────
+  async openSession(enclave: OnchainEnclave, lamports: number, durationSecs: number) {
+    const session = pdas.session(this.wallet, enclave.address);
+    const sig = await this.program.methods
+      .openSession(new BN(lamports), new BN(durationSecs))
+      .accountsPartial({
+        user: this.wallet,
+        enclave: enclave.address,
+        measurement: pdas.measurement(enclave.measurement),
+        session,
+      })
+      .rpc();
+    return { session, sig };
+  }
+
+  closeSession(session: PublicKey, user: PublicKey) {
+    return this.program.methods
+      .closeSession()
+      .accountsPartial({ authority: this.wallet, user, session })
+      .rpc();
+  }
+}
