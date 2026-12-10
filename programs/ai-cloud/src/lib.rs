@@ -31,4 +31,16 @@ pub mod ai_cloud {
     ) -> Result<()> {
         instructions::measurement::set_approval(ctx, approved)
     }
+
+    pub fn register_enclave(ctx: Context<RegisterEnclave>, args: RegisterEnclaveArgs) -> Result<()> {
+        instructions::enclave::register(ctx, args)
+    }
+
+    pub fn update_enclave(ctx: Context<UpdateEnclave>, args: UpdateEnclaveArgs) -> Result<()> {
+        instructions::enclave::update(ctx, args)
+    }
+
+    pub fn deregister_enclave(ctx: Context<DeregisterEnclave>) -> Result<()> {
+        instructions::enclave::deregister(ctx)
+    }
 }
