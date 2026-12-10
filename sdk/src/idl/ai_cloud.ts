@@ -1,0 +1,1176 @@
+/**
+ * Program IDL in camelCase format in order to be used in JS/TS.
+ *
+ * Note that this is only a type helper and is not the actual IDL. The original
+ * IDL can be found at `target/idl/ai_cloud.json`.
+ */
+export type AiCloud = {
+  "address": "D2RpdkrHaUV7jSko56Te5XSkvkPGxPZMKc3nN8o46XXt",
+  "metadata": {
+    "name": "aiCloud",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Private AI cloud: enclave registry and usage escrow"
+  },
+  "instructions": [
+    {
+      "name": "approveMeasurement",
+      "discriminator": [
+        58,
+        224,
+        184,
+        35,
+        28,
+        100,
+        43,
+        202
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "measurement",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  101,
+                  109,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "label",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "closeSession",
+      "discriminator": [
+        68,
+        114,
+        178,
+        140,
+        222,
+        38,
+        248,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "docs": [
+            "Either the user (after expiry + grace) or the operator (any time)."
+          ],
+          "signer": true
+        },
+        {
+          "name": "user",
+          "writable": true
+        },
+        {
+          "name": "session",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  115,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "session.user",
+                "account": "session"
+              },
+              {
+                "kind": "account",
+                "path": "session.enclave",
+                "account": "session"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "deregisterEnclave",
+      "discriminator": [
+        153,
+        156,
+        163,
+        215,
+        78,
+        97,
+        35,
+        121
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "enclave"
+          ]
+        },
+        {
+          "name": "enclave",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  110,
+                  99,
+                  108,
+                  97,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize",
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "openSession",
+      "discriminator": [
+        130,
+        54,
+        124,
+        7,
+        236,
+        20,
+        104,
+        104
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "enclave"
+        },
+        {
+          "name": "measurement",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  101,
+                  109,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "enclave.measurement",
+                "account": "enclave"
+              }
+            ]
+          }
+        },
+        {
+          "name": "session",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  115,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "account",
+                "path": "enclave"
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "durationSecs",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "registerEnclave",
+      "discriminator": [
+        212,
+        174,
+        251,
+        235,
+        52,
+        145,
+        141,
+        168
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "measurement",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  101,
+                  109,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "measurement.hash",
+                "account": "measurement"
+              }
+            ]
+          }
+        },
+        {
+          "name": "enclave",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  110,
+                  99,
+                  108,
+                  97,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator"
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "registerEnclaveArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "setMeasurementApproval",
+      "discriminator": [
+        105,
+        5,
+        81,
+        121,
+        233,
+        250,
+        152,
+        121
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "measurement",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  101,
+                  109,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "measurement.hash",
+                "account": "measurement"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "approved",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "settleUsage",
+      "discriminator": [
+        61,
+        174,
+        167,
+        9,
+        21,
+        219,
+        242,
+        117
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "session"
+          ]
+        },
+        {
+          "name": "session",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  115,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "session.user",
+                "account": "session"
+              },
+              {
+                "kind": "account",
+                "path": "session.enclave",
+                "account": "session"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "cumulativeSpent",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "topUpSession",
+      "discriminator": [
+        38,
+        46,
+        22,
+        233,
+        201,
+        167,
+        226,
+        28
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "session"
+          ]
+        },
+        {
+          "name": "session",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  115,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "account",
+                "path": "session.enclave",
+                "account": "session"
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "extendSecs",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "updateEnclave",
+      "discriminator": [
+        60,
+        46,
+        37,
+        203,
+        79,
+        1,
+        189,
+        172
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "signer": true,
+          "relations": [
+            "enclave"
+          ]
+        },
+        {
+          "name": "enclave",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  110,
+                  99,
+                  108,
+                  97,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "updateEnclaveArgs"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "enclave",
+      "discriminator": [
+        222,
+        166,
+        223,
+        252,
+        18,
+        3,
+        84,
+        34
+      ]
+    },
+    {
+      "name": "measurement",
+      "discriminator": [
+        102,
+        58,
+        48,
+        155,
+        68,
+        220,
+        172,
+        169
+      ]
+    },
+    {
+      "name": "session",
+      "discriminator": [
+        243,
+        81,
+        72,
+        115,
+        214,
+        188,
+        72,
+        144
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "enclaveRegistered",
+      "discriminator": [
+        139,
+        187,
+        11,
+        241,
+        61,
+        63,
+        139,
+        142
+      ]
+    },
+    {
+      "name": "measurementUpdated",
+      "discriminator": [
+        56,
+        231,
+        74,
+        140,
+        239,
+        74,
+        9,
+        85
+      ]
+    },
+    {
+      "name": "sessionClosed",
+      "discriminator": [
+        57,
+        237,
+        11,
+        243,
+        194,
+        34,
+        120,
+        27
+      ]
+    },
+    {
+      "name": "sessionFunded",
+      "discriminator": [
+        128,
+        20,
+        125,
+        130,
+        65,
+        12,
+        4,
+        71
+      ]
+    },
+    {
+      "name": "usageSettled",
+      "discriminator": [
+        34,
+        78,
+        6,
+        42,
+        206,
+        77,
+        112,
+        167
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "unauthorized",
+      "msg": "Signer is not authorized for this action"
+    },
+    {
+      "code": 6001,
+      "name": "measurementNotApproved",
+      "msg": "Enclave measurement is not approved"
+    },
+    {
+      "code": 6002,
+      "name": "enclaveInactive",
+      "msg": "Enclave is not active"
+    },
+    {
+      "code": 6003,
+      "name": "stringTooLong",
+      "msg": "String exceeds maximum length"
+    },
+    {
+      "code": 6004,
+      "name": "invalidAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6005,
+      "name": "invalidDuration",
+      "msg": "Session duration must be positive"
+    },
+    {
+      "code": 6006,
+      "name": "spendNotMonotonic",
+      "msg": "Cumulative spend must not decrease"
+    },
+    {
+      "code": 6007,
+      "name": "exceedsDeposit",
+      "msg": "Cumulative spend exceeds session deposit"
+    },
+    {
+      "code": 6008,
+      "name": "sessionNotExpired",
+      "msg": "Session has not expired yet"
+    },
+    {
+      "code": 6009,
+      "name": "sessionExpired",
+      "msg": "Session has expired"
+    },
+    {
+      "code": 6010,
+      "name": "overflow",
+      "msg": "Arithmetic overflow"
+    }
+  ],
+  "types": [
+    {
+      "name": "config",
+      "docs": [
+        "Global program configuration."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "enclave",
+      "docs": [
+        "A running enclave operated by `operator`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "operator",
+            "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "docs": [
+              "ed25519 key generated inside the TEE; signs usage receipts and is bound",
+              "to the attestation report's user data."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "measurement",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "model",
+            "type": "string"
+          },
+          {
+            "name": "endpoint",
+            "type": "string"
+          },
+          {
+            "name": "pricePer1kTokens",
+            "docs": [
+              "Lamports charged per 1,000 tokens (prompt + completion)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "active",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "enclaveRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "enclave",
+            "type": "pubkey"
+          },
+          {
+            "name": "operator",
+            "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "measurement",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "measurement",
+      "docs": [
+        "An approved enclave image. `hash` is the SHA-256 of the TEE measurement",
+        "(e.g. TDX MRTD/RTMRs + GPU firmware) produced by a reproducible build."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "approved",
+            "type": "bool"
+          },
+          {
+            "name": "label",
+            "type": "string"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "measurementUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "approved",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerEnclaveArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "model",
+            "type": "string"
+          },
+          {
+            "name": "endpoint",
+            "type": "string"
+          },
+          {
+            "name": "pricePer1kTokens",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session",
+      "docs": [
+        "Escrowed usage session between a user and an enclave.",
+        "Lamports held = rent + (deposited - spent)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "enclave",
+            "type": "pubkey"
+          },
+          {
+            "name": "operator",
+            "docs": [
+              "Copied from the enclave at open time so the session can be settled or",
+              "closed even if the enclave is later deregistered."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "deposited",
+            "type": "u64"
+          },
+          {
+            "name": "spent",
+            "type": "u64"
+          },
+          {
+            "name": "expiresAt",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sessionClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "session",
+            "type": "pubkey"
+          },
+          {
+            "name": "refunded",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sessionFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "session",
+            "type": "pubkey"
+          },
+          {
+            "name": "deposited",
+            "type": "u64"
+          },
+          {
+            "name": "expiresAt",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "updateEnclaveArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "endpoint",
+            "type": {
+              "option": "string"
+            }
+          },
+          {
+            "name": "pricePer1kTokens",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "active",
+            "type": {
+              "option": "bool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "usageSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "session",
+            "type": "pubkey"
+          },
+          {
+            "name": "cumulativeSpent",
+            "type": "u64"
+          },
+          {
+            "name": "delta",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+};
