@@ -4,10 +4,10 @@ Endpoints:
     GET  /v1/attestation?nonce=<hex>  fresh attestation report bound to the nonce
     GET  /v1/models                   served model
     POST /v1/chat/completions         completion + `ai_cloud_receipt`
-    GET  /v1/sessions/{session}       cumulative cost the enclave has signed for
+    GET  /v1/sessions/{session}       latest signed receipt (what the operator settles with)
 
-Send the onchain Session PDA in the `X-AI-Cloud-Session` header so that
-receipts accumulate per session.
+Send the onchain Session PDA (base58) in the `X-AI-Cloud-Session` header so
+that receipts accumulate per session and can be settled onchain.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .attestation import make_provider
 from .backends import make_backend
 from .config import Settings
 from .keys import EnclaveKey
-from .receipts import Ledger
+from .receipts import InvalidSession, Ledger, session_bytes
 
 SESSION_HEADER = "x-ai-cloud-session"
 MAX_NONCE_BYTES = 64
@@ -63,6 +63,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request):
         raw = await request.body()
+        session = request.headers.get(SESSION_HEADER)
+        if session:  # validate before spending GPU time
+            try:
+                session_bytes(session)
+            except InvalidSession as e:
+                raise HTTPException(400, str(e))
         try:
             body = json.loads(raw)
         except json.JSONDecodeError:
@@ -74,7 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         content = result["choices"][0]["message"].get("content") or ""
         usage = result.get("usage", {})
         receipt = ledger.issue(
-            session=request.headers.get(SESSION_HEADER),
+            session=session,
             request_body=raw,
             response_content=content,
             prompt_tokens=int(usage.get("prompt_tokens", 0)),
@@ -84,8 +90,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return result
 
     @app.get("/v1/sessions/{session}")
-    def session_total(session: str):
-        return {"session": session, "cumulative_cost": ledger.cumulative(session)}
+    def latest_receipt(session: str):
+        receipt = ledger.latest(session)
+        if receipt is None:
+            raise HTTPException(404, "no receipts for this session")
+        return receipt.to_dict()
 
     return app
 
