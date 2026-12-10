@@ -1,0 +1,11 @@
+[Unit]
+Description=Report boot completion to the Azure fabric (no guest agent)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/azure-report-ready
+
+[Install]
+WantedBy=multi-user.target
