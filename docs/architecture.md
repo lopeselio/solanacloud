@@ -69,11 +69,12 @@ AMD ARK (pinned in sdk/src/amd-roots.ts)
 measurement = sha256(SNP launch measurement ‖ PCR values)
 ```
 
-PCR 5 (boot config) and PCR 10 (IMA) change across reboots, so they are excluded. The measurement covers the paravisor, firmware, bootloader, kernel and initrd. It changes when any of those change, for example after a kernel update. When that happens the admin must approve the new measurement onchain.
+PCR 5 (boot config) and PCR 10 (IMA) change across reboots, so they are excluded. With the measured image (`image/`), PCR 8 carries the kernel command line, which includes the dm-verity root hash of the gateway's filesystem. So the measurement also pins the gateway code, Python and OS userland. The measurement covers the paravisor, firmware, bootloader, kernel and initrd. It changes when any of those change, for example after a kernel update. When that happens the admin must approve the new measurement onchain.
 
 ## Known gaps
 
-- **Application code is not measured yet.** PCRs cover the boot chain, but a root user on the VM could still change the gateway's Python code without changing the measurement. Fix: an immutable, measured root filesystem (dm-verity, with its root hash in a measured kernel command line or UKI), built reproducibly.
+- **Application code is measured only on the image path.** Gateways deployed with `deploy/azure/deploy.sh` onto a stock VM are not measured; root can change their code. Gateways booted from `image/` (dm-verity root, root hash in the PCR 8 command line) are measured. Only approve measurements from the image path. See `image/README.md`.
+- **The expected measurement is learned on first boot.** It is not yet computed offline from the reproducible build manifest.
 - **Microsoft's paravisor is in the trusted computing base.** This is inherent to Azure confidential VMs. Its measurement is part of ours.
 - **Minimum TCB versions are not enforced**, and the VCEK certificate's chip and TCB extensions are not compared with the report.
 - **Only AMD Milan is supported.** Genoa (DCasv6) needs its ARK pinned.
