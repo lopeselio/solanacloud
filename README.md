@@ -31,7 +31,7 @@ anchor test
 # 2. Inference gateway (echo backend, stub attestation)
 cd server && python3 -m venv .venv && . .venv/bin/activate
 pip install -e .
-BACKEND=echo uvicorn ai_cloud_server.app:app --port 8000
+BACKEND=echo uvicorn ai_cloud_server.app:app --port 8080
 
 # 3. SDK demo
 cd sdk && pnpm install && pnpm demo
