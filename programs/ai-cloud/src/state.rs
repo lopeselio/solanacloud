@@ -46,7 +46,7 @@ pub struct Enclave {
     #[max_len(MAX_ENDPOINT_LEN)]
     pub endpoint: String,
     /// Lamports charged per 1,000 tokens (prompt + completion).
-    pub price_per_1k_tokens: u64,
+    pub price_per_thousand_tokens: u64,
     pub active: bool,
     pub bump: u8,
 }

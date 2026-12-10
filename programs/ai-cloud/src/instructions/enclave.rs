@@ -7,7 +7,7 @@ pub struct RegisterEnclaveArgs {
     pub signer: Pubkey,
     pub model: String,
     pub endpoint: String,
-    pub price_per_1k_tokens: u64,
+    pub price_per_thousand_tokens: u64,
 }
 
 #[derive(Accounts)]
@@ -41,7 +41,7 @@ pub fn register(ctx: Context<RegisterEnclave>, args: RegisterEnclaveArgs) -> Res
     e.measurement = ctx.accounts.measurement.hash;
     e.model = args.model;
     e.endpoint = args.endpoint;
-    e.price_per_1k_tokens = args.price_per_1k_tokens;
+    e.price_per_thousand_tokens = args.price_per_thousand_tokens;
     e.active = true;
     e.bump = ctx.bumps.enclave;
 
@@ -57,7 +57,7 @@ pub fn register(ctx: Context<RegisterEnclave>, args: RegisterEnclaveArgs) -> Res
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct UpdateEnclaveArgs {
     pub endpoint: Option<String>,
-    pub price_per_1k_tokens: Option<u64>,
+    pub price_per_thousand_tokens: Option<u64>,
     pub active: Option<bool>,
 }
 
@@ -81,8 +81,8 @@ pub fn update(ctx: Context<UpdateEnclave>, args: UpdateEnclaveArgs) -> Result<()
         require!(endpoint.len() <= MAX_ENDPOINT_LEN, AiCloudError::StringTooLong);
         e.endpoint = endpoint;
     }
-    if let Some(price) = args.price_per_1k_tokens {
-        e.price_per_1k_tokens = price;
+    if let Some(price) = args.price_per_thousand_tokens {
+        e.price_per_thousand_tokens = price;
     }
     if let Some(active) = args.active {
         e.active = active;

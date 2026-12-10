@@ -91,7 +91,7 @@ export class AiCloudClient {
     if (r.session !== expectedSession) throw new ReceiptError("receipt is for a different session");
 
     const tokens = r.prompt_tokens + r.completion_tokens;
-    const expectedCost = Math.ceil((tokens * this.enclave!.pricePer1kTokens) / 1000);
+    const expectedCost = Math.ceil((tokens * this.enclave!.pricePerThousandTokens) / 1000);
     if (r.cost !== expectedCost) {
       throw new ReceiptError(`cost ${r.cost} does not match onchain price (expected ${expectedCost})`);
     }

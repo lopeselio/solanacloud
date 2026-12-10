@@ -76,8 +76,8 @@ describe("ai-cloud", () => {
       .registerEnclave({
         signer: enclaveSigner.publicKey,
         model: "meta-llama/Llama-3.1-8B-Instruct",
-        endpoint: "http://localhost:8000",
-        pricePer1kTokens: new BN(10_000),
+        endpoint: "http://localhost:8080",
+        pricePerThousandTokens: new BN(10_000),
       })
       .accounts({ operator: operator.publicKey, measurement: measurementPda })
       .signers([operator])
@@ -87,6 +87,7 @@ describe("ai-cloud", () => {
     expect(e.signer.toBase58()).to.eq(enclaveSigner.publicKey.toBase58());
     expect(Buffer.from(e.measurement).equals(measurementHash)).to.eq(true);
     expect(e.active).to.eq(true);
+    expect(e.pricePerThousandTokens.toNumber()).to.eq(10_000);
   });
 
   it("opens a session with escrow", async () => {

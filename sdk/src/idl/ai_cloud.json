@@ -916,7 +916,7 @@
             "type": "string"
           },
           {
-            "name": "price_per_1k_tokens",
+            "name": "price_per_thousand_tokens",
             "docs": [
               "Lamports charged per 1,000 tokens (prompt + completion)."
             ],
@@ -1034,7 +1034,7 @@
             "type": "string"
           },
           {
-            "name": "price_per_1k_tokens",
+            "name": "price_per_thousand_tokens",
             "type": "u64"
           }
         ]
@@ -1132,7 +1132,7 @@
             }
           },
           {
-            "name": "price_per_1k_tokens",
+            "name": "price_per_thousand_tokens",
             "type": {
               "option": "u64"
             }

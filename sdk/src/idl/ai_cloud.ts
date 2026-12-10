@@ -922,7 +922,7 @@ export type AiCloud = {
             "type": "string"
           },
           {
-            "name": "pricePer1kTokens",
+            "name": "pricePerThousandTokens",
             "docs": [
               "Lamports charged per 1,000 tokens (prompt + completion)."
             ],
@@ -1040,7 +1040,7 @@ export type AiCloud = {
             "type": "string"
           },
           {
-            "name": "pricePer1kTokens",
+            "name": "pricePerThousandTokens",
             "type": "u64"
           }
         ]
@@ -1138,7 +1138,7 @@ export type AiCloud = {
             }
           },
           {
-            "name": "pricePer1kTokens",
+            "name": "pricePerThousandTokens",
             "type": {
               "option": "u64"
             }
