@@ -16,4 +16,19 @@ pub mod ai_cloud {
     pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
         instructions::initialize::handler(ctx)
     }
+
+    pub fn approve_measurement(
+        ctx: Context<ApproveMeasurement>,
+        hash: [u8; 32],
+        label: String,
+    ) -> Result<()> {
+        instructions::measurement::approve(ctx, hash, label)
+    }
+
+    pub fn set_measurement_approval(
+        ctx: Context<SetMeasurementApproval>,
+        approved: bool,
+    ) -> Result<()> {
+        instructions::measurement::set_approval(ctx, approved)
+    }
 }
