@@ -4,7 +4,9 @@
 |---|---|---|
 | 1 ✅ | OpenAI-compatible gateway, stub attestation, Anchor registry + escrow, TS SDK | SDK runs end to end on localnet with the echo backend |
 | 2a ✅ | Onchain ed25519 receipt checks in `settle_usage` | A forged, tampered, replayed or misdirected receipt is rejected onchain |
-| 2b | Real confidential VM (Azure NCC H100 v5 / Phala); real TDX + NVIDIA attestation verification in the SDK; reproducible enclave image | A forged quote or unapproved image is rejected |
+| 2b ✅ | Real Azure SEV-SNP confidential VM; SDK verifies AMD root → SNP report → vTPM quote → PCRs | Real evidence verifies, and every tampered link is rejected (tested against captured hardware evidence) |
+| 2c | Measured, reproducible app image (dm-verity rootfs); TLS terminated in the enclave; TCB minimums | Changing gateway code changes the measurement; prompts are encrypted on the wire |
+| 2d | Confidential H100 (NCCadsH100v5, quota pending) + NVIDIA GPU attestation + vLLM | A real model is served with GPU evidence verified by the SDK |
 | 3 | Sessions and routing moved onto a MagicBlock Private Ephemeral Rollup; batched settlement to L1 | Per-request accounting happens in the PER; only net settlement reaches L1 |
 | 4 | Private payments layer (evaluate Helius' offering, confidential tokens, or similar) | You cannot link a funding wallet to an enclave usage session onchain |
 

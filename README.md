@@ -8,7 +8,7 @@ An experiment: a private AI inference cloud on Solana. It is modeled on NEAR AI 
 - **Private routing and agent state (planned):** MagicBlock Private Ephemeral Rollups.
 - **Private payments (planned):** we still have to evaluate this layer.
 
-> Status: **Phase 2a**. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. The attestation is still a stub (an ed25519 key stands in for a TDX/NVIDIA quote), so this is not production-safe yet.
+> Status: **Phase 2b**. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. This is not production-safe yet: app code is not measured and there is no TLS (see docs/architecture.md).
 
 ## Layout
 
@@ -42,6 +42,15 @@ cd sdk && pnpm install && pnpm demo
 ```
 
 The demo approves the image measurement, registers the enclave, and opens a 0.1 SOL session. It then attests the enclave against the chain, sends two chat calls, checks each signed receipt, and settles the spend onchain.
+
+### Run against an Azure confidential VM
+
+```bash
+deploy/azure/deploy.sh azureuser@<vm-ip>          # installs and starts the gateway (ATTESTATION=azure-snp)
+SERVER_URL=http://<vm-ip>:8080 pnpm -C sdk demo   # stub attestation is rejected in this mode
+```
+
+The VM must be an AMD SEV-SNP confidential VM (for example `Standard_DC2as_v5` with `--security-type ConfidentialVM`) running Ubuntu 24.04's `cvm` image.
 
 Unit tests: `cd server && uv run pytest`, `cd sdk && pnpm test`.
 
