@@ -43,4 +43,12 @@ pub mod ai_cloud {
     pub fn deregister_enclave(ctx: Context<DeregisterEnclave>) -> Result<()> {
         instructions::enclave::deregister(ctx)
     }
+
+    pub fn open_session(ctx: Context<OpenSession>, amount: u64, duration_secs: i64) -> Result<()> {
+        instructions::session::open(ctx, amount, duration_secs)
+    }
+
+    pub fn top_up_session(ctx: Context<TopUpSession>, amount: u64, extend_secs: i64) -> Result<()> {
+        instructions::session::top_up(ctx, amount, extend_secs)
+    }
 }

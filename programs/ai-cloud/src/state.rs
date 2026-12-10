@@ -9,6 +9,9 @@ pub const MAX_LABEL_LEN: usize = 32;
 pub const MAX_MODEL_LEN: usize = 64;
 pub const MAX_ENDPOINT_LEN: usize = 128;
 
+/// After expiry, the operator has this long to settle before the user can close.
+pub const SETTLE_GRACE_SECS: i64 = 60 * 60;
+
 /// Global program configuration.
 #[account]
 #[derive(InitSpace)]
@@ -55,6 +58,9 @@ pub struct Enclave {
 pub struct Session {
     pub user: Pubkey,
     pub enclave: Pubkey,
+    /// Copied from the enclave at open time so the session can be settled or
+    /// closed even if the enclave is later deregistered.
+    pub operator: Pubkey,
     pub deposited: u64,
     pub spent: u64,
     pub expires_at: i64,
