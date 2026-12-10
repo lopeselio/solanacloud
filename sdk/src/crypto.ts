@@ -19,4 +19,4 @@ export const verifyEd25519 = (sig: Uint8Array, msg: Uint8Array, pubkey: Uint8Arr
   }
 };
 
-export const b58 = bs58;
+export const b58: { encode(b: Uint8Array): string; decode(s: string): Uint8Array } = bs58;
