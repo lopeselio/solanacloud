@@ -43,9 +43,31 @@
 
    The operator can therefore only claim what the attested enclave signed for. A replayed older receipt is rejected.
 
+## Azure SEV-SNP attestation (`tee: "azure-snp"`)
+
+Azure confidential VMs (DCasv5 now; NCCadsH100v5 for GPUs) run a Microsoft paravisor (HCL) under the guest. The evidence chain is:
+
+```
+AMD ARK (pinned in sdk/src/amd-roots.ts)
+  └─ ASK ─ VCEK                    (served by Azure THIM, identical to AMD KDS)
+            └─ SNP report          ECDSA P-384, debug policy must be off
+                 REPORT_DATA[0:32] = sha256(runtime JSON)
+                   ├─ "user-data"  = report_data = sha256(signer ‖ nonce)   → freshness + key binding
+                   └─ "HCLAkPub"   vTPM attestation key
+                        └─ TPM2 quote (qualifying data = report_data)
+                             └─ PCRs 0-4, 6-9, 11-14
+measurement = sha256(SNP launch measurement ‖ PCR values)
+```
+
+PCR 5 (boot config) and PCR 10 (IMA) change across reboots, so they are excluded. The measurement covers the paravisor, firmware, bootloader, kernel and initrd. It changes when any of those change, for example after a kernel update. When that happens the admin must approve the new measurement onchain.
+
 ## Known gaps
 
-- The attestation is a stub, so the operator could forge it. *(Phase 2, next)*
+- **Application code is not measured yet.** PCRs cover the boot chain, but a root user on the VM could still change the gateway's Python code without changing the measurement. Fix: an immutable, measured root filesystem (dm-verity, with its root hash in a measured kernel command line or UKI), built reproducibly.
+- **No TLS.** Prompts travel to the VM over plain HTTP, so the network path can read them. Fix: terminate TLS inside the enclave with a key bound to the attestation, or encrypt requests to an enclave key.
+- **Microsoft's paravisor is in the trusted computing base.** This is inherent to Azure confidential VMs. Its measurement is part of ours.
+- **Minimum TCB versions are not enforced**, and the VCEK certificate's chip and TCB extensions are not compared with the report.
+- **Only AMD Milan is supported.** Genoa (DCasv6) needs its ARK pinned.
 - The receipt ledger is in memory. If the enclave restarts, its cumulative count starts over and falls below what has already been settled, so the operator cannot settle older usage until it catches up. Phase 3 moves the ledger into a PER.
 - If the enclave key (the TEE) is compromised, it can sign for anything up to the escrow. That is why the measurement allowlist and real attestation matter.
 - Payments are public SOL transfers, and session PDAs link users to enclaves. Fixing this is the privacy work in Phases 3 and 4.
