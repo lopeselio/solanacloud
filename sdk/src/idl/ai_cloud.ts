@@ -554,14 +554,13 @@ export type AiCloud = {
               }
             ]
           }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
         }
       ],
-      "args": [
-        {
-          "name": "cumulativeSpent",
-          "type": "u64"
-        }
-      ]
+      "args": []
     },
     {
       "name": "topUpSession",
@@ -860,6 +859,26 @@ export type AiCloud = {
     },
     {
       "code": 6010,
+      "name": "missingReceipt",
+      "msg": "Settlement must be preceded by an Ed25519 receipt verification"
+    },
+    {
+      "code": 6011,
+      "name": "invalidReceipt",
+      "msg": "Malformed receipt or Ed25519 instruction"
+    },
+    {
+      "code": 6012,
+      "name": "receiptSignerMismatch",
+      "msg": "Receipt was not signed by the session's enclave key"
+    },
+    {
+      "code": 6013,
+      "name": "receiptSessionMismatch",
+      "msg": "Receipt is for a different session"
+    },
+    {
+      "code": 6014,
       "name": "overflow",
       "msg": "Arithmetic overflow"
     }
@@ -1068,6 +1087,14 @@ export type AiCloud = {
             "docs": [
               "Copied from the enclave at open time so the session can be settled or",
               "closed even if the enclave is later deregistered."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "docs": [
+              "Enclave receipt-signing key at open time. `settle_usage` only pays out",
+              "against receipts signed by this key."
             ],
             "type": "pubkey"
           },

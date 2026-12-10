@@ -548,14 +548,13 @@
               }
             ]
           }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
         }
       ],
-      "args": [
-        {
-          "name": "cumulative_spent",
-          "type": "u64"
-        }
-      ]
+      "args": []
     },
     {
       "name": "top_up_session",
@@ -854,6 +853,26 @@
     },
     {
       "code": 6010,
+      "name": "MissingReceipt",
+      "msg": "Settlement must be preceded by an Ed25519 receipt verification"
+    },
+    {
+      "code": 6011,
+      "name": "InvalidReceipt",
+      "msg": "Malformed receipt or Ed25519 instruction"
+    },
+    {
+      "code": 6012,
+      "name": "ReceiptSignerMismatch",
+      "msg": "Receipt was not signed by the session's enclave key"
+    },
+    {
+      "code": 6013,
+      "name": "ReceiptSessionMismatch",
+      "msg": "Receipt is for a different session"
+    },
+    {
+      "code": 6014,
       "name": "Overflow",
       "msg": "Arithmetic overflow"
     }
@@ -1062,6 +1081,14 @@
             "docs": [
               "Copied from the enclave at open time so the session can be settled or",
               "closed even if the enclave is later deregistered."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "signer",
+            "docs": [
+              "Enclave receipt-signing key at open time. `settle_usage` only pays out",
+              "against receipts signed by this key."
             ],
             "type": "pubkey"
           },

@@ -1,10 +1,11 @@
 import anchor from "@coral-xyz/anchor";
 import type { AnchorProvider, Program as AnchorProgram } from "@coral-xyz/anchor";
-import { PublicKey } from "@solana/web3.js";
+import { Ed25519Program, PublicKey } from "@solana/web3.js";
 import idl from "./idl/ai_cloud.json" with { type: "json" };
 import type { AiCloud } from "./idl/ai_cloud.js";
-import { bytesToHex, hexToBytes } from "./crypto.js";
-import type { ExpectedEnclave } from "./types.js";
+import { b58, bytesToHex, hexToBytes } from "./crypto.js";
+import { receiptMessage } from "./receipt.js";
+import type { ExpectedEnclave, Receipt } from "./types.js";
 
 // Anchor is CommonJS; Node's ESM loader only exposes its default export.
 const { BN, Program } = anchor;
@@ -96,10 +97,21 @@ export class AiCloudProgram {
       .rpc();
   }
 
-  settleUsage(session: PublicKey, cumulativeSpent: number) {
+  /**
+   * Claims a receipt's cumulative cost. The transaction carries an
+   * Ed25519Program instruction that verifies the enclave's signature, which
+   * `settle_usage` reads back and checks.
+   */
+  settleUsage(receipt: Receipt) {
+    const verifyIx = Ed25519Program.createInstructionWithPublicKey({
+      publicKey: b58.decode(receipt.signer),
+      message: receiptMessage(receipt),
+      signature: b58.decode(receipt.signature),
+    });
     return this.program.methods
-      .settleUsage(new BN(cumulativeSpent))
-      .accountsPartial({ operator: this.wallet, session })
+      .settleUsage()
+      .accountsPartial({ operator: this.wallet, session: new PublicKey(receipt.session) })
+      .preInstructions([verifyIx])
       .rpc();
   }
 
