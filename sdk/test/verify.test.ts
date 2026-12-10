@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { AttestationError, verifyAttestation } from "../src/attestation.ts";
-import { b58, reportDataFor, sha256Hex, utf8ToBytes } from "../src/crypto.ts";
+import { NO_TLS, b58, hexToBytes, reportDataFor, sha256Hex, utf8ToBytes } from "../src/crypto.ts";
 import { NO_SESSION, RECEIPT_LEN, ReceiptError, receiptMessage, verifyReceipt } from "../src/receipt.ts";
 import type { AttestationReport, Receipt } from "../src/types.ts";
 
@@ -13,13 +13,15 @@ const signer = b58.encode(pk);
 const measurement = sha256Hex("ai-cloud-server:v0.1.0");
 
 function stubReport(nonce: Uint8Array, over: Partial<AttestationReport> = {}): AttestationReport {
-  const report_data = reportDataFor(pk, nonce);
+  const tls = over.tls_spki_sha256 ?? NO_TLS;
+  const report_data = reportDataFor(pk, hexToBytes(tls), nonce);
   const msg = utf8ToBytes(["ai-cloud-attest:v1", "stub", measurement, signer, report_data].join("|"));
   return {
     version: 1,
     tee: "stub",
     measurement,
     signer,
+    tls_spki_sha256: tls,
     nonce: Buffer.from(nonce).toString("hex"),
     report_data,
     quote: Buffer.from(ed25519.sign(msg, sk)).toString("base64"),
@@ -58,6 +60,15 @@ describe("verifyAttestation", () => {
           allowStub: true,
         }),
       /measurement/,
+    );
+  });
+
+  it("rejects a report whose TLS key was swapped after signing", () => {
+    const nonce = randomBytes(32);
+    const r = { ...stubReport(nonce), tls_spki_sha256: "ab".repeat(32) };
+    assert.throws(
+      () => verifyAttestation(r, nonce, expected, { allowStub: true }),
+      /report_data does not bind/,
     );
   });
 
