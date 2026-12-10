@@ -1,0 +1,7 @@
+# Static boot config. Grub measures every command (incl. the kernel command
+# line with the verity root hash) into PCR 8, and kernel + initrd into PCR 9.
+set timeout=0
+search --no-floppy --set=root --fs-uuid @ESP_UUID@
+linux /vmlinuz ro root=/dev/mapper/root rootfstype=squashfs roothash=@ROOTHASH@ systemd.verity=1 systemd.verity_root_data=PARTUUID=@ROOT_PARTUUID@ systemd.verity_root_hash=PARTUUID=@VERITY_PARTUUID@ console=ttyS0 panic=30
+initrd /initrd.img
+boot
