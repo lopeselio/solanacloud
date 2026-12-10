@@ -22,6 +22,14 @@ pub enum AiCloudError {
     SessionNotExpired,
     #[msg("Session has expired")]
     SessionExpired,
+    #[msg("Settlement must be preceded by an Ed25519 receipt verification")]
+    MissingReceipt,
+    #[msg("Malformed receipt or Ed25519 instruction")]
+    InvalidReceipt,
+    #[msg("Receipt was not signed by the session's enclave key")]
+    ReceiptSignerMismatch,
+    #[msg("Receipt is for a different session")]
+    ReceiptSessionMismatch,
     #[msg("Arithmetic overflow")]
     Overflow,
 }
