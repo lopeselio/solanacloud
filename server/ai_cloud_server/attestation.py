@@ -126,4 +126,8 @@ def make_provider(kind: str, key: EnclaveKey, stub_image_id: str) -> Attestation
         return StubAttestation(key, stub_image_id)
     if kind == "tdx":
         return TdxAttestation(key)
+    if kind == "azure-snp":
+        from .azure_snp import AzureSnpAttestation
+
+        return AzureSnpAttestation(key)
     raise ValueError(f"unknown attestation provider: {kind}")
