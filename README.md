@@ -22,19 +22,27 @@ An experiment: a private AI inference cloud on Solana. It is modeled on NEAR AI 
 
 ## Quick start
 
+Requires the Solana CLI, Anchor 0.32, Node 22+ with pnpm, and [uv](https://docs.astral.sh/uv/).
+
 ```bash
-# 1. Program
+# 1. Program: build and test
 pnpm install
 anchor build
 anchor test
 
-# 2. Inference gateway (echo backend, stub attestation)
-cd server && python3 -m venv .venv && . .venv/bin/activate
-pip install -e .
-BACKEND=echo uvicorn ai_cloud_server.app:app --port 8080
+# 2. Local chain with the program loaded (terminal 1)
+solana-test-validator --reset \
+  --bpf-program D2RpdkrHaUV7jSko56Te5XSkvkPGxPZMKc3nN8o46XXt target/deploy/ai_cloud.so
 
-# 3. SDK demo
+# 3. Enclave gateway: echo backend, stub attestation (terminal 2)
+cd server && uv sync && BACKEND=echo uv run uvicorn ai_cloud_server.app:app --port 8080
+
+# 4. End-to-end demo (terminal 3)
 cd sdk && pnpm install && pnpm demo
 ```
+
+The demo approves the image measurement, registers the enclave, and opens a 0.1 SOL session. It then attests the enclave against the chain, sends two chat calls, checks each signed receipt, and settles the spend onchain.
+
+Unit tests: `cd server && uv run pytest`, `cd sdk && pnpm test`.
 
 See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
