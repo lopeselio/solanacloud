@@ -1,0 +1,46 @@
+export interface AttestationReport {
+  version: number;
+  tee: "stub" | "tdx" | string;
+  /** hex sha256 measurement; must equal the onchain Measurement.hash */
+  measurement: string;
+  /** base58 ed25519 receipt-signing key; must equal Enclave.signer */
+  signer: string;
+  nonce: string;
+  report_data: string;
+  /** base64 quote */
+  quote: string;
+  model: string;
+  price_per_1k_tokens: number;
+}
+
+export interface Receipt {
+  session: string;
+  request_hash: string;
+  response_hash: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost: number;
+  cumulative_cost: number;
+  signer: string;
+  /** base58 ed25519 signature */
+  signature: string;
+}
+
+export interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface ChatCompletion {
+  id: string;
+  model: string;
+  choices: { index: number; message: ChatMessage; finish_reason: string }[];
+  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  ai_cloud_receipt: Receipt;
+}
+
+/** What the client expects of an enclave, taken from the chain. */
+export interface ExpectedEnclave {
+  measurement: string;
+  signer: string;
+}
