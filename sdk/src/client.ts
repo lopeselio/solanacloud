@@ -3,7 +3,7 @@ import type { PublicKey } from "@solana/web3.js";
 import { verifyAttestation } from "./attestation.js";
 import { utf8ToBytes } from "./crypto.js";
 import type { AiCloudProgram, OnchainEnclave } from "./program.js";
-import { ReceiptError, verifyReceipt } from "./receipt.js";
+import { NO_SESSION, ReceiptError, verifyReceipt } from "./receipt.js";
 import type { AttestationReport, ChatCompletion, ChatMessage, Receipt } from "./types.js";
 
 export const SESSION_HEADER = "x-ai-cloud-session";
@@ -11,7 +11,7 @@ export const SESSION_HEADER = "x-ai-cloud-session";
 export interface ClientOptions {
   program: AiCloudProgram;
   enclave: PublicKey;
-  /** Session PDA to bill against. Without it, receipts are issued under "none". */
+  /** Session PDA to bill against. Without it, receipts use the all-zero session. */
   session?: PublicKey;
   /** Override the onchain endpoint (e.g. for local port-forwarding). */
   endpoint?: string;
@@ -87,7 +87,7 @@ export class AiCloudClient {
 
   /** Charges must follow the onchain price, and cumulative spend may only rise by `cost`. */
   private checkBilling(r: Receipt) {
-    const expectedSession = this.opts.session?.toBase58() ?? "none";
+    const expectedSession = this.opts.session?.toBase58() ?? NO_SESSION;
     if (r.session !== expectedSession) throw new ReceiptError("receipt is for a different session");
 
     const tokens = r.prompt_tokens + r.completion_tokens;
