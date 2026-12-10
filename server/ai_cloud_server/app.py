@@ -1,5 +1,7 @@
 """OpenAI-compatible gateway that runs inside the enclave.
 
+Run with `python -m ai_cloud_server`, which serves attested TLS (see tls.py).
+
 Endpoints:
     GET  /v1/attestation?nonce=<hex>  fresh attestation report bound to the nonce
     GET  /v1/models                   served model
@@ -26,10 +28,12 @@ SESSION_HEADER = "x-ai-cloud-session"
 MAX_NONCE_BYTES = 64
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, tls_spki_sha256: bytes | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     key = EnclaveKey.load_or_generate(settings.enclave_key_path)
     attestation = make_provider(settings.attestation, key, settings.stub_image_id)
+    if tls_spki_sha256 is not None:
+        attestation.tls_spki_sha256 = tls_spki_sha256
     backend = make_backend(settings.backend, settings.model, settings.vllm_url)
     ledger = Ledger(key, settings.price_per_1k_tokens)
 
@@ -97,6 +101,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return receipt.to_dict()
 
     return app
-
-
-app = create_app()
