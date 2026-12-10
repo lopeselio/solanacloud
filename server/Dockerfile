@@ -15,4 +15,4 @@ COPY ai_cloud_server ./ai_cloud_server
 RUN uv sync --frozen --no-dev
 
 EXPOSE 8080
-CMD ["uv", "run", "--no-sync", "uvicorn", "ai_cloud_server.app:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uv", "run", "--no-sync", "python", "-m", "ai_cloud_server", "--port", "8080"]

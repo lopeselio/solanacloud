@@ -11,7 +11,7 @@ Environment=BACKEND=echo
 Environment=ATTESTATION=azure-snp
 Environment=PRICE_PER_1K_TOKENS=10000
 EnvironmentFile=-/etc/ai-cloud-gateway.env
-ExecStart=/usr/local/bin/uv run --no-sync uvicorn ai_cloud_server.app:app --host 0.0.0.0 --port 8080
+ExecStart=/usr/local/bin/uv run --no-sync python -m ai_cloud_server --port 8080
 Restart=on-failure
 
 [Install]

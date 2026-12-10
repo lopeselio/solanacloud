@@ -22,6 +22,6 @@ sudo install -m 644 /tmp/ai-cloud-gateway.service /etc/systemd/system/ai-cloud-g
 sudo systemctl daemon-reload
 sudo systemctl enable -q ai-cloud-gateway
 sudo systemctl restart ai-cloud-gateway
-for i in $(seq 1 30); do curl -sf localhost:8080/v1/models >/dev/null && break; sleep 1; done
-curl -sf localhost:8080/v1/models && echo && echo "gateway up"
+for i in $(seq 1 30); do curl -skf https://localhost:8080/v1/models >/dev/null && break; sleep 1; done
+curl -skf https://localhost:8080/v1/models && echo && echo "gateway up"
 REMOTE

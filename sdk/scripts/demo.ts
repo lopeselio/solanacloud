@@ -9,7 +9,7 @@
  *
  * Prereqs (see README):
  *   solana-test-validator --reset --bpf-program <PROGRAM_ID> ../target/deploy/ai_cloud.so
- *   (cd ../server && BACKEND=echo uv run uvicorn ai_cloud_server.app:app --port 8080)
+ *   (cd ../server && BACKEND=echo uv run python -m ai_cloud_server --no-tls --port 8080)
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";

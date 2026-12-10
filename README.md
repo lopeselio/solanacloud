@@ -35,7 +35,7 @@ solana-test-validator --reset \
   --bpf-program D2RpdkrHaUV7jSko56Te5XSkvkPGxPZMKc3nN8o46XXt target/deploy/ai_cloud.so
 
 # 3. Enclave gateway: echo backend, stub attestation (terminal 2)
-cd server && uv sync && BACKEND=echo uv run uvicorn ai_cloud_server.app:app --port 8080
+cd server && uv sync && BACKEND=echo uv run python -m ai_cloud_server --no-tls --port 8080
 
 # 4. End-to-end demo (terminal 3)
 cd sdk && pnpm install && pnpm demo
@@ -47,7 +47,7 @@ The demo approves the image measurement, registers the enclave, and opens a 0.1 
 
 ```bash
 deploy/azure/deploy.sh azureuser@<vm-ip>          # installs and starts the gateway (ATTESTATION=azure-snp)
-SERVER_URL=http://<vm-ip>:8080 pnpm -C sdk demo   # stub attestation is rejected in this mode
+SERVER_URL=https://<vm-ip>:8080 pnpm -C sdk demo  # attested TLS; stub attestation is rejected
 ```
 
 The VM must be an AMD SEV-SNP confidential VM (for example `Standard_DC2as_v5` with `--security-type ConfidentialVM`) running Ubuntu 24.04's `cvm` image.
