@@ -4,11 +4,11 @@ An experiment: a private AI inference cloud on Solana. It is modeled on NEAR AI 
 
 - **Confidential inference:** models run inside TEEs (Intel TDX plus NVIDIA H100 confidential compute). The host cannot read prompts or outputs.
 - **Onchain attestation registry:** a Solana program keeps an allowlist of approved enclave measurements. Operators register enclaves against it.
-- **Escrowed pay-per-use:** users fund a session, and operators settle usage against it.
+- **Escrowed pay-per-use:** users fund a session. Operators settle only with receipts signed inside the enclave, which the program checks onchain.
 - **Private routing and agent state (planned):** MagicBlock Private Ephemeral Rollups.
 - **Private payments (planned):** we still have to evaluate this layer.
 
-> Status: **Phase 1**. The attestation is a stub (an ed25519 key stands in for a TDX/NVIDIA quote), so this is not production-safe yet.
+> Status: **Phase 2a**. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. The attestation is still a stub (an ed25519 key stands in for a TDX/NVIDIA quote), so this is not production-safe yet.
 
 ## Layout
 
