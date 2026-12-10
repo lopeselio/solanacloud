@@ -28,10 +28,24 @@
    - fetches a fresh attestation with a client nonce,
    - verifies the quote (Phase 1 is a stub; later phases verify the real Intel TDX and NVIDIA quote chains),
    - checks that the quote's measurement and signer match the enclave's onchain record.
-4. **Receipts.** Every response carries an ed25519 receipt, signed by the enclave key, over `(request_hash, response_hash, tokens, cumulative_cost)`. The operator settles cumulative cost onchain. A user's loss is capped by the session escrow.
+4. **Receipts.** Every response carries an ed25519 receipt signed by the enclave key. The receipt has a fixed 147-byte layout:
 
-## Known gaps (Phase 1)
+   ```
+   "ai-cloud-receipt:v2" | session | sha256(request) | sha256(response) |
+   prompt_tokens | completion_tokens | cost | cumulative_cost   (u64 LE)
+   ```
 
-- The attestation is a stub, so the operator could forge it.
-- `settle` trusts the operator up to the escrow cap. Next step: verify the enclave receipt onchain using ed25519 instruction introspection.
+   The client checks every receipt against what it sent and received, and against the onchain price.
+5. **Settlement.** The operator sends `[Ed25519Program(verify receipt), settle_usage]` in one transaction. The runtime checks the signature. `settle_usage` then reads that instruction back from the instructions sysvar and requires the following:
+   - the signer is the `Session.signer` pinned at open time,
+   - the receipt names this session,
+   - the cumulative cost is at least the current spend and at most the deposit.
+
+   The operator can therefore only claim what the attested enclave signed for. A replayed older receipt is rejected.
+
+## Known gaps
+
+- The attestation is a stub, so the operator could forge it. *(Phase 2, next)*
+- The receipt ledger is in memory. If the enclave restarts, its cumulative count starts over and falls below what has already been settled, so the operator cannot settle older usage until it catches up. Phase 3 moves the ledger into a PER.
+- If the enclave key (the TEE) is compromised, it can sign for anything up to the escrow. That is why the measurement allowlist and real attestation matter.
 - Payments are public SOL transfers, and session PDAs link users to enclaves. Fixing this is the privacy work in Phases 3 and 4.
