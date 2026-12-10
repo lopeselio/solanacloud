@@ -1,0 +1,26 @@
+# Rust / Anchor
+target/
+**/*.rs.bk
+.anchor/
+test-ledger/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Secrets / local keys
+.env
+.env.*
+!.env.example
+*.keypair.json
+server/.keys/
+
+# OS
+.DS_Store
