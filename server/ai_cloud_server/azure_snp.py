@@ -1,0 +1,146 @@
+"""AMD SEV-SNP attestation on Azure confidential VMs (DCasv5 / NCCadsH100v5).
+
+Azure runs a paravisor (HCL) under the guest, so there is no /dev/sev-guest.
+Evidence comes through the vTPM instead:
+
+1. We write 64 bytes of user data to NV index 0x01400002. The HCL then
+   regenerates the SNP report, available at NV index 0x01400001:
+
+       HCL header (32) | SNP report (1184) | runtime header (20) | runtime JSON
+
+   with SNP REPORT_DATA[0:32] = sha256(runtime JSON). The JSON carries our
+   user data ("user-data") and the vTPM attestation key ("HCLAkPub").
+2. That key signs a TPM2 quote over the boot-chain PCRs, with our report_data
+   as qualifying data.
+3. AMD's VCEK certificate chain comes from Azure's THIM endpoint.
+
+The verifier checks AMD root → VCEK → SNP report → runtime JSON →
+(user-data == our report_data) and (AK → quote → PCRs). The measurement is
+sha256(SNP launch measurement || PCR values), so it covers both the
+paravisor and the guest boot chain.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import subprocess
+import tempfile
+import threading
+import urllib.request
+from pathlib import Path
+
+from .attestation import AttestationProvider, report_data_for
+from .keys import EnclaveKey
+
+HCL_REPORT_INDEX = "0x1400001"
+USER_DATA_INDEX = "0x1400002"
+AK_HANDLE = "0x81000003"
+THIM_URL = "http://169.254.169.254/metadata/THIM/amd/certification"
+
+# PCRs that are stable across reboots on Azure CVMs. PCR 5 (boot config) and
+# PCR 10 (IMA runtime log) change every boot, so they are excluded.
+MEASURED_PCRS: tuple[int, ...] = (0, 1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14)
+
+HCL_HEADER_LEN = 32
+SNP_REPORT_LEN = 1184
+SNP_MEASUREMENT = slice(0x90, 0xC0)
+
+
+def snp_measurement(hcl_report: bytes) -> bytes:
+    snp = hcl_report[HCL_HEADER_LEN : HCL_HEADER_LEN + SNP_REPORT_LEN]
+    return snp[SNP_MEASUREMENT]
+
+
+def combined_measurement(snp_meas: bytes, pcr_values: bytes) -> bytes:
+    return hashlib.sha256(snp_meas + pcr_values).digest()
+
+
+class AzureSnpAttestation(AttestationProvider):
+    tee = "azure-snp"
+
+    def __init__(self, key: EnclaveKey):
+        super().__init__(key)
+        self._lock = threading.Lock()
+        self._thim: dict | None = None
+        self._measurement: bytes | None = None
+
+    # ── helpers ────────────────────────────────────────────────────────────
+    @staticmethod
+    def _run(*args: str) -> None:
+        subprocess.run(args, check=True, capture_output=True)
+
+    def _ensure_user_data_index(self) -> None:
+        try:
+            self._run("tpm2_nvreadpublic", USER_DATA_INDEX)
+        except subprocess.CalledProcessError:
+            self._run("tpm2_nvdefine", "-C", "o", USER_DATA_INDEX, "-s", "64")
+
+    def _thim_certs(self) -> dict:
+        if self._thim is None:
+            req = urllib.request.Request(THIM_URL, headers={"Metadata": "true"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                self._thim = json.load(r)
+        return self._thim
+
+    def _collect(self, report_data: bytes) -> dict:
+        """HCL report with user-data = report_data, plus a TPM quote over it."""
+        with self._lock, tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "ud").write_bytes(report_data.ljust(64, b"\0"))
+            self._ensure_user_data_index()
+            self._run("tpm2_nvwrite", "-C", "o", "-i", str(t / "ud"), USER_DATA_INDEX)
+            self._run("tpm2_nvread", "-C", "o", "-o", str(t / "hcl"), HCL_REPORT_INDEX)
+
+            pcr_sel = "sha256:" + ",".join(map(str, MEASURED_PCRS))
+            self._run(
+                "tpm2_quote", "-c", AK_HANDLE, "-l", pcr_sel, "-g", "sha256",
+                "-q", report_data.hex(),
+                "-m", str(t / "msg"), "-s", str(t / "sig"),
+                "-o", str(t / "pcrs"), "-F", "values",
+            )
+            return {
+                "hcl_report": (t / "hcl").read_bytes(),
+                "quote_msg": (t / "msg").read_bytes(),
+                "quote_sig": (t / "sig").read_bytes(),
+                "pcr_values": (t / "pcrs").read_bytes(),
+            }
+
+    # ── AttestationProvider ────────────────────────────────────────────────
+    def measurement(self) -> bytes:
+        if self._measurement is None:
+            ev = self._collect(b"\0" * 32)
+            self._measurement = combined_measurement(
+                snp_measurement(ev["hcl_report"]), ev["pcr_values"]
+            )
+        return self._measurement
+
+    def quote(self, report_data: bytes) -> bytes:  # pragma: no cover - unused
+        raise NotImplementedError("azure-snp returns structured evidence via report()")
+
+    def report(self, nonce: bytes) -> dict:
+        rd = report_data_for(self.key.public_bytes, nonce)
+        ev = self._collect(rd)
+        thim = self._thim_certs()
+        measurement = combined_measurement(snp_measurement(ev["hcl_report"]), ev["pcr_values"])
+        b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+        return {
+            "version": 1,
+            "tee": self.tee,
+            "measurement": measurement.hex(),
+            "signer": self.key.pubkey_b58,
+            "nonce": nonce.hex(),
+            "report_data": rd.hex(),
+            "quote": "",
+            "evidence": {
+                "hcl_report": b64(ev["hcl_report"]),
+                "tpm_quote": {
+                    "message": b64(ev["quote_msg"]),
+                    "signature": b64(ev["quote_sig"]),
+                    "pcrs": list(MEASURED_PCRS),
+                    "pcr_values": b64(ev["pcr_values"]),
+                },
+                "vcek_cert": thim["vcekCert"],
+                "cert_chain": thim["certificateChain"],
+            },
+        }
