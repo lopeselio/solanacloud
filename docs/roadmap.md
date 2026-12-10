@@ -6,7 +6,8 @@
 | 2a ✅ | Onchain ed25519 receipt checks in `settle_usage` | A forged, tampered, replayed or misdirected receipt is rejected onchain |
 | 2b ✅ | Real Azure SEV-SNP confidential VM; SDK verifies AMD root → SNP report → vTPM quote → PCRs | Real evidence verifies, and every tampered link is rejected (tested against captured hardware evidence) |
 | 2c-1 ✅ | Attested TLS: enclave-generated key bound into report_data; SDK pins it | MITM or a TLS proxy outside the enclave is refused (tested); demo runs over HTTPS against Azure |
-| 2c-2 | Measured, reproducible app image (dm-verity rootfs via signed shim/grub); TCB minimums | Changing gateway code changes the measurement |
+| 2c-2 ✅ | Measured, reproducible app image: dm-verity root, root hash on the grub cmdline (PCR 8), no login path; bit-for-bit reproducible builds | Prod and debug images attest different measurements; the demo runs against the production image |
+| 2c-3 | Offline measurement prediction from the build manifest; apt snapshot pinning; TCB minimums | Anyone can rebuild the image and compute the measurement to approve |
 | 2d | Confidential H100 (NCCadsH100v5, quota pending) + NVIDIA GPU attestation + vLLM | A real model is served with GPU evidence verified by the SDK |
 | 3 | Sessions and routing moved onto a MagicBlock Private Ephemeral Rollup; batched settlement to L1 | Per-request accounting happens in the PER; only net settlement reaches L1 |
 | 4 | Private payments layer (evaluate Helius' offering, confidential tokens, or similar) | You cannot link a funding wallet to an enclave usage session onchain |

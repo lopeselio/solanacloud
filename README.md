@@ -8,7 +8,7 @@ An experiment: a private AI inference cloud on Solana. It is modeled on NEAR AI 
 - **Private routing and agent state (planned):** MagicBlock Private Ephemeral Rollups.
 - **Private payments (planned):** we still have to evaluate this layer.
 
-> Status: **Phase 2b**. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. This is not production-safe yet: the gateway's app code is not measured (see docs/architecture.md).
+> Status: **Phase 2b**. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. With the measured image (`image/`), the gateway code itself is part of the attested measurement. This is still an experiment and not production-safe (see docs/architecture.md).
 
 ## Layout
 
@@ -18,6 +18,8 @@ An experiment: a private AI inference cloud on Solana. It is modeled on NEAR AI 
 | `tests/` | Anchor integration tests |
 | `server/` | OpenAI-compatible inference gateway that runs in the enclave (FastAPI → vLLM, or echo backend) |
 | `sdk/` | TypeScript client: verifies attestation against the chain, then calls the model, then verifies the signed receipts |
+| `image/` | Reproducible dm-verity VM image for Azure confidential VMs (measured gateway) |
+| `deploy/` | Quick deploy onto a stock confidential VM (not measured; for development) |
 | `docs/` | Architecture and roadmap |
 
 ## Quick start
