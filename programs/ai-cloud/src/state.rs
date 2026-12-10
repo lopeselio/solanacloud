@@ -61,6 +61,9 @@ pub struct Session {
     /// Copied from the enclave at open time so the session can be settled or
     /// closed even if the enclave is later deregistered.
     pub operator: Pubkey,
+    /// Enclave receipt-signing key at open time. `settle_usage` only pays out
+    /// against receipts signed by this key.
+    pub signer: Pubkey,
     pub deposited: u64,
     pub spent: u64,
     pub expires_at: i64,
