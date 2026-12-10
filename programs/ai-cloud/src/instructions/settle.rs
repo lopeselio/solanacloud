@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::{errors::AiCloudError, events::UsageSettled, state::*};
+use crate::{errors::AiCloudError, events::UsageSettled, receipt::load_verified_receipt, state::*};
 
 #[derive(Accounts)]
 pub struct SettleUsage<'info> {
@@ -13,15 +13,25 @@ pub struct SettleUsage<'info> {
         has_one = operator @ AiCloudError::Unauthorized,
     )]
     pub session: Account<'info, Session>,
+    /// CHECK: address-constrained to the instructions sysvar.
+    #[account(address = solana_sdk_ids::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
 }
 
-/// Operator claims usage up to `cumulative_spent` (total, not delta), so
-/// replaying an old settlement is a no-op rather than a double charge.
+/// Pays the operator up to the `cumulative_cost` of an enclave-signed receipt.
 ///
-/// Phase 1 trusts the operator up to the escrow cap. Phase 2 will require an
-/// ed25519 receipt from `enclave.signer` via instruction introspection.
-pub fn settle(ctx: Context<SettleUsage>, cumulative_spent: u64) -> Result<()> {
+/// The previous instruction must be an Ed25519Program verification of a v2
+/// receipt for this session, signed by `session.signer`. Because the receipt
+/// carries a cumulative total, replaying an older receipt is a no-op rather
+/// than a double charge.
+pub fn settle(ctx: Context<SettleUsage>) -> Result<()> {
+    let receipt = load_verified_receipt(&ctx.accounts.instructions.to_account_info())?;
     let s = &mut ctx.accounts.session;
+
+    require_keys_eq!(receipt.signer, s.signer, AiCloudError::ReceiptSignerMismatch);
+    require_keys_eq!(receipt.session, s.key(), AiCloudError::ReceiptSessionMismatch);
+
+    let cumulative_spent = receipt.cumulative_cost;
     require!(cumulative_spent >= s.spent, AiCloudError::SpendNotMonotonic);
     require!(cumulative_spent <= s.deposited, AiCloudError::ExceedsDeposit);
 
