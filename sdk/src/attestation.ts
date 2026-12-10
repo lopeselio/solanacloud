@@ -1,0 +1,60 @@
+import { b58, reportDataFor, utf8ToBytes, verifyEd25519 } from "./crypto.js";
+import type { AttestationReport, ExpectedEnclave } from "./types.js";
+
+const ATTEST_DOMAIN = "ai-cloud-attest:v1";
+
+export class AttestationError extends Error {}
+
+export interface VerifyOptions {
+  /** Allow the development-only stub TEE. Defaults to false. */
+  allowStub?: boolean;
+}
+
+/**
+ * Checks that a report is (1) fresh for `nonce`, (2) binds the signer key,
+ * (3) carries a valid quote, and (4) matches what the chain says this enclave
+ * should be running.
+ */
+export function verifyAttestation(
+  report: AttestationReport,
+  nonce: Uint8Array,
+  expected: ExpectedEnclave,
+  opts: VerifyOptions = {},
+): void {
+  const signer = b58.decode(report.signer);
+
+  if (report.nonce !== Buffer.from(nonce).toString("hex")) {
+    throw new AttestationError("nonce mismatch (stale or replayed report)");
+  }
+  if (report.report_data !== reportDataFor(signer, nonce)) {
+    throw new AttestationError("report_data does not bind signer and nonce");
+  }
+  if (report.measurement !== expected.measurement) {
+    throw new AttestationError(
+      `measurement ${report.measurement} is not the approved onchain measurement ${expected.measurement}`,
+    );
+  }
+  if (report.signer !== expected.signer) {
+    throw new AttestationError("signer does not match the onchain Enclave.signer");
+  }
+
+  switch (report.tee) {
+    case "stub": {
+      if (!opts.allowStub) throw new AttestationError("stub attestation is not allowed");
+      const msg = utf8ToBytes(
+        [ATTEST_DOMAIN, report.tee, report.measurement, report.signer, report.report_data].join("|"),
+      );
+      if (!verifyEd25519(Buffer.from(report.quote, "base64"), msg, signer)) {
+        throw new AttestationError("stub quote signature invalid");
+      }
+      return;
+    }
+    case "tdx":
+      // Phase 2: verify the Intel DCAP quote chain + NVIDIA GPU evidence, check that
+      // the quote's REPORTDATA equals report_data, and recompute the measurement
+      // from MRTD/RTMRs.
+      throw new AttestationError("TDX verification not implemented yet");
+    default:
+      throw new AttestationError(`unknown tee: ${report.tee}`);
+  }
+}
