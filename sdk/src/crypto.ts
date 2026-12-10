@@ -8,8 +8,14 @@ export { bytesToHex, hexToBytes, utf8ToBytes };
 export const sha256Hex = (data: Uint8Array | string): string =>
   bytesToHex(sha256(typeof data === "string" ? utf8ToBytes(data) : data));
 
-export const reportDataFor = (signer: Uint8Array, nonce: Uint8Array): string =>
-  bytesToHex(sha256(concatBytes(signer, nonce)));
+/** Matches server: sha256(signer (32) || sha256(tls_spki) (32) || nonce). */
+export const reportDataFor = (
+  signer: Uint8Array,
+  tlsSpkiSha256: Uint8Array,
+  nonce: Uint8Array,
+): string => bytesToHex(sha256(concatBytes(signer, tlsSpkiSha256, nonce)));
+
+export const NO_TLS = "00".repeat(32);
 
 export const verifyEd25519 = (sig: Uint8Array, msg: Uint8Array, pubkey: Uint8Array): boolean => {
   try {

@@ -7,6 +7,8 @@ export interface AttestationReport {
   measurement: string;
   /** base58 ed25519 receipt-signing key; must equal Enclave.signer */
   signer: string;
+  /** hex sha256 of the enclave TLS key's SPKI ("00"×32 without TLS) */
+  tls_spki_sha256: string;
   nonce: string;
   report_data: string;
   /** base64 quote (stub) */

@@ -1,5 +1,5 @@
 import { verifyAzureSnp } from "./azure-snp.js";
-import { b58, reportDataFor, utf8ToBytes, verifyEd25519 } from "./crypto.js";
+import { b58, hexToBytes, reportDataFor, utf8ToBytes, verifyEd25519 } from "./crypto.js";
 import type { AttestationReport, ExpectedEnclave } from "./types.js";
 
 const ATTEST_DOMAIN = "ai-cloud-attest:v1";
@@ -12,9 +12,10 @@ export interface VerifyOptions {
 }
 
 /**
- * Checks that a report is (1) fresh for `nonce`, (2) binds the signer key,
- * (3) carries a valid quote, and (4) matches what the chain says this enclave
- * should be running.
+ * Checks that a report is (1) fresh for `nonce`, (2) binds the signer and TLS
+ * keys, (3) carries a valid quote, and (4) matches what the chain says this
+ * enclave should be running. The caller must still check that the TLS
+ * connection actually used the attested key (see transport.ts).
  */
 export function verifyAttestation(
   report: AttestationReport,
@@ -27,8 +28,11 @@ export function verifyAttestation(
   if (report.nonce !== Buffer.from(nonce).toString("hex")) {
     throw new AttestationError("nonce mismatch (stale or replayed report)");
   }
-  if (report.report_data !== reportDataFor(signer, nonce)) {
-    throw new AttestationError("report_data does not bind signer and nonce");
+  if (!/^[0-9a-f]{64}$/.test(report.tls_spki_sha256 ?? "")) {
+    throw new AttestationError("missing tls_spki_sha256");
+  }
+  if (report.report_data !== reportDataFor(signer, hexToBytes(report.tls_spki_sha256), nonce)) {
+    throw new AttestationError("report_data does not bind signer, TLS key and nonce");
   }
   if (report.measurement !== expected.measurement) {
     throw new AttestationError(
