@@ -1,7 +1,8 @@
 /**
  * End-to-end demo on localnet:
  *   admin approves the enclave image → operator registers its enclave →
- *   user opens an escrowed session → client attests + chats → operator settles.
+ *   user opens an escrowed session → client attests + chats → operator settles
+ *   with an enclave-signed receipt that the program verifies.
  *
  * Prereqs (see README):
  *   solana-test-validator --reset --bpf-program <PROGRAM_ID> ../target/deploy/ai_cloud.so
@@ -98,11 +99,20 @@ async function main() {
     console.log(`      receipt ok: cost=${r.cost} cumulative=${r.cumulative_cost} lamports`);
   }
 
-  step(6, "Operator settles the latest cumulative receipt");
-  const owed = client.latestReceipt!.cumulative_cost;
-  await operator.settleUsage(session, owed);
+  step(6, "Operator settles with the enclave's latest signed receipt");
+  const latest = await (await fetch(`${SERVER}/v1/sessions/${session.toBase58()}`)).json();
+  await operator.settleUsage(latest);
   const s = await user.fetchSession(session);
-  console.log(`    deposited=${s!.deposited} spent=${s!.spent} lamports`);
+  console.log(`    deposited=${s!.deposited} spent=${s!.spent} lamports (receipt verified onchain)`);
+
+  step(7, "A tampered receipt is rejected onchain");
+  try {
+    await operator.settleUsage({ ...latest, cumulative_cost: latest.cumulative_cost * 1000 });
+    throw new Error("tampered receipt was accepted!");
+  } catch (e) {
+    if (String(e).includes("was accepted")) throw e;
+    console.log("    rejected (Ed25519 signature check failed)");
+  }
 
   console.log("\nDone.");
 }
