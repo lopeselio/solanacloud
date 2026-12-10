@@ -4,6 +4,7 @@ import { verifyAttestation } from "./attestation.js";
 import { utf8ToBytes } from "./crypto.js";
 import type { AiCloudProgram, OnchainEnclave } from "./program.js";
 import { NO_SESSION, ReceiptError, verifyReceipt } from "./receipt.js";
+import { PinnedTransport, TlsPinError } from "./transport.js";
 import type { AttestationReport, ChatCompletion, ChatMessage, Receipt } from "./types.js";
 
 export const SESSION_HEADER = "x-ai-cloud-session";
@@ -15,9 +16,23 @@ export interface ClientOptions {
   session?: PublicKey;
   /** Override the onchain endpoint (e.g. for local port-forwarding). */
   endpoint?: string;
+  /** Accept stub attestation and plain-HTTP gateways (local development only). */
   allowStub?: boolean;
+  /** Custom fetch for plain-HTTP gateways (tests). HTTPS always uses the pinned transport. */
   fetch?: typeof fetch;
 }
+
+/** The subset of fetch the client uses; satisfied by both global fetch and undici. */
+interface MinimalResponse {
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+  text(): Promise<string>;
+}
+type FetchFn = (
+  url: string,
+  init?: { method?: string; headers?: Record<string, string>; body?: string },
+) => Promise<MinimalResponse>;
 
 /**
  * Talks only to an enclave that the chain says is approved and that proves
@@ -28,11 +43,10 @@ export class AiCloudClient {
   private enclave?: OnchainEnclave;
   private endpoint?: string;
   private lastReceipt?: Receipt;
-  private readonly fetch: typeof fetch;
+  private transport?: PinnedTransport;
+  private send?: FetchFn;
 
-  constructor(private readonly opts: ClientOptions) {
-    this.fetch = opts.fetch ?? globalThis.fetch;
-  }
+  constructor(private readonly opts: ClientOptions) {}
 
   get attestedEnclave(): OnchainEnclave | undefined {
     return this.enclave;
@@ -47,31 +61,60 @@ export class AiCloudClient {
     const endpoint = (this.opts.endpoint ?? enclave.endpoint).replace(/\/$/, "");
     const nonce = randomBytes(32);
 
-    const res = await this.fetch(`${endpoint}/v1/attestation?nonce=${nonce.toString("hex")}`);
-    if (!res.ok) throw new Error(`attestation request failed: ${res.status}`);
-    const report = (await res.json()) as AttestationReport;
+    const https = endpoint.startsWith("https://");
+    if (!https && !this.opts.allowStub) {
+      throw new TlsPinError("plain HTTP gateways are only allowed with allowStub (dev)");
+    }
+
+    // Observe-mode TLS: record the server key, then check it against the attestation.
+    const observe = https ? new PinnedTransport() : undefined;
+    const get: FetchFn = observe ? observe.fetch : (this.opts.fetch ?? globalThis.fetch);
+    let report: AttestationReport;
+    try {
+      const res = await get(`${endpoint}/v1/attestation?nonce=${nonce.toString("hex")}`);
+      if (!res.ok) throw new Error(`attestation request failed: ${res.status}`);
+      report = (await res.json()) as AttestationReport;
+    } finally {
+      await observe?.close();
+    }
 
     verifyAttestation(report, nonce, enclave, { allowStub: this.opts.allowStub });
+
+    if (observe) {
+      if (!observe.observed || observe.observed !== report.tls_spki_sha256) {
+        throw new TlsPinError("TLS connection did not terminate at the attested key");
+      }
+      await this.transport?.close();
+      this.transport = new PinnedTransport(report.tls_spki_sha256);
+      this.send = this.transport.fetch;
+    } else {
+      this.send = this.opts.fetch ?? globalThis.fetch;
+    }
 
     this.enclave = enclave;
     this.endpoint = endpoint;
     return report;
   }
 
+  async close(): Promise<void> {
+    await this.transport?.close();
+  }
+
   async chat(
     messages: ChatMessage[],
     params: Record<string, unknown> = {},
   ): Promise<ChatCompletion> {
-    if (!this.enclave || !this.endpoint) throw new Error("call connect() first");
+    if (!this.enclave || !this.endpoint || !this.send) throw new Error("call connect() first");
 
-    const body = utf8ToBytes(JSON.stringify({ model: this.enclave.model, messages, ...params }));
+    const bodyText = JSON.stringify({ model: this.enclave.model, messages, ...params });
+    const body = utf8ToBytes(bodyText); // exactly the bytes the receipt's request_hash covers
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (this.opts.session) headers[SESSION_HEADER] = this.opts.session.toBase58();
 
-    const res = await this.fetch(`${this.endpoint}/v1/chat/completions`, {
+    const res = await this.send(`${this.endpoint}/v1/chat/completions`, {
       method: "POST",
       headers,
-      body,
+      body: bodyText,
     });
     if (!res.ok) throw new Error(`completion failed: ${res.status} ${await res.text()}`);
     const completion = (await res.json()) as ChatCompletion;
