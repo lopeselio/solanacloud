@@ -30,7 +30,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from .attestation import AttestationProvider, report_data_for
+from .attestation import AttestationProvider
 from .keys import EnclaveKey
 
 HCL_REPORT_INDEX = "0x1400001"
@@ -119,16 +119,17 @@ class AzureSnpAttestation(AttestationProvider):
         raise NotImplementedError("azure-snp returns structured evidence via report()")
 
     def report(self, nonce: bytes) -> dict:
-        rd = report_data_for(self.key.public_bytes, nonce)
+        rd = self.report_data(nonce)
         ev = self._collect(rd)
         thim = self._thim_certs()
         measurement = combined_measurement(snp_measurement(ev["hcl_report"]), ev["pcr_values"])
         b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
         return {
-            "version": 1,
+            "version": 2,
             "tee": self.tee,
             "measurement": measurement.hex(),
             "signer": self.key.pubkey_b58,
+            "tls_spki_sha256": self.tls_spki_sha256.hex(),
             "nonce": nonce.hex(),
             "report_data": rd.hex(),
             "quote": "",

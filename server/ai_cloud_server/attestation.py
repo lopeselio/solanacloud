@@ -1,12 +1,14 @@
 """Attestation providers.
 
-Every provider returns a report that binds the enclave signing key to a
-client-supplied nonce:
+Every provider returns a report that binds the enclave's receipt-signing key
+and its TLS key to a client-supplied nonce:
 
-    report_data = sha256(signer_pubkey_bytes || nonce_bytes)
+    report_data = sha256(signer_pubkey (32) || sha256(tls_spki) (32) || nonce)
 
-so a client that verifies the quote knows the receipts it receives were signed
-by code running in the attested image, and that the report is fresh.
+A client that verifies the quote then knows three things. The report is
+fresh. Receipts are signed by code running in the attested image. And the TLS
+connection terminates inside that image. Without TLS, the middle field is 32
+zero bytes.
 """
 from __future__ import annotations
 
@@ -22,8 +24,12 @@ from .keys import EnclaveKey
 ATTEST_DOMAIN = "ai-cloud-attest:v1"
 
 
-def report_data_for(signer: bytes, nonce: bytes) -> bytes:
-    return hashlib.sha256(signer + nonce).digest()
+NO_TLS = b"\0" * 32
+
+
+def report_data_for(signer: bytes, tls_spki_sha256: bytes, nonce: bytes) -> bytes:
+    assert len(signer) == 32 and len(tls_spki_sha256) == 32
+    return hashlib.sha256(signer + tls_spki_sha256 + nonce).digest()
 
 
 def stub_quote_message(tee: str, measurement: str, signer: str, report_data: str) -> bytes:
@@ -36,6 +42,11 @@ class AttestationProvider(ABC):
 
     def __init__(self, key: EnclaveKey):
         self.key = key
+        #: sha256 of the TLS certificate's SubjectPublicKeyInfo (set by the launcher)
+        self.tls_spki_sha256: bytes = NO_TLS
+
+    def report_data(self, nonce: bytes) -> bytes:
+        return report_data_for(self.key.public_bytes, self.tls_spki_sha256, nonce)
 
     @abstractmethod
     def measurement(self) -> bytes:
@@ -46,13 +57,14 @@ class AttestationProvider(ABC):
         """Raw hardware quote over report_data."""
 
     def report(self, nonce: bytes) -> dict:
-        rd = report_data_for(self.key.public_bytes, nonce)
+        rd = self.report_data(nonce)
         measurement = self.measurement().hex()
         return {
-            "version": 1,
+            "version": 2,
             "tee": self.tee,
             "measurement": measurement,
             "signer": self.key.pubkey_b58,
+            "tls_spki_sha256": self.tls_spki_sha256.hex(),
             "nonce": nonce.hex(),
             "report_data": rd.hex(),
             "quote": base64.b64encode(self.quote(rd)).decode(),
