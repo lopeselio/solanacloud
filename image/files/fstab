@@ -1,0 +1,5 @@
+# Root is a dm-verity-protected squashfs, mounted read-only by the initrd.
+# Everything mutable lives in RAM (encrypted guest memory on a confidential VM).
+tmpfs /var  tmpfs mode=0755,nosuid,nodev 0 0
+tmpfs /tmp  tmpfs mode=1777,nosuid,nodev 0 0
+tmpfs /root tmpfs mode=0700,nosuid,nodev 0 0

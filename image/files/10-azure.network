@@ -1,0 +1,9 @@
+# Only the synthetic NIC. Accelerated-networking VFs are bonded to it by the kernel.
+[Match]
+Driver=hv_netvsc
+
+[Network]
+DHCP=ipv4
+
+[DHCPv4]
+UseDomains=true
