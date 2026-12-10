@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 from ai_cloud_server.app import create_app
 from ai_cloud_server.attestation import report_data_for, stub_quote_message
 from ai_cloud_server.config import Settings
-from ai_cloud_server.receipts import Receipt, cost_lamports
+import struct
+
+from ai_cloud_server.receipts import NO_SESSION, RECEIPT_LEN, Receipt, cost_lamports
 
 SETTINGS = Settings(
     backend="echo",
@@ -22,6 +24,10 @@ SETTINGS = Settings(
     stub_image_id="ai-cloud-server:v0.1.0",
     enclave_key_path=None,
 )
+
+
+SESSION_A = base58.b58encode(bytes(range(32))).decode()
+SESSION_B = base58.b58encode(bytes(range(1, 33))).decode()
 
 
 @pytest.fixture
@@ -57,14 +63,14 @@ def test_chat_returns_verifiable_receipt(client):
     res = client.post(
         "/v1/chat/completions",
         content=body,
-        headers={"content-type": "application/json", "x-ai-cloud-session": "SessionPda111"},
+        headers={"content-type": "application/json", "x-ai-cloud-session": SESSION_A},
     ).json()
 
     content = res["choices"][0]["message"]["content"]
     assert content == "echo: hello enclave"
 
     rc = res["ai_cloud_receipt"]
-    assert rc["session"] == "SessionPda111"
+    assert rc["session"] == SESSION_A
     assert rc["request_hash"] == hashlib.sha256(body).hexdigest()
     assert rc["response_hash"] == hashlib.sha256(content.encode()).hexdigest()
     total = rc["prompt_tokens"] + rc["completion_tokens"]
@@ -72,7 +78,14 @@ def test_chat_returns_verifiable_receipt(client):
 
     sig = rc.pop("signature")
     receipt = Receipt(**rc)
-    pubkey(rc["signer"]).verify(base58.b58decode(sig), receipt.message())
+    msg = receipt.message()
+    pubkey(rc["signer"]).verify(base58.b58decode(sig), msg)
+
+    # byte layout the Solana program parses
+    assert len(msg) == RECEIPT_LEN
+    assert msg[:19] == b"ai-cloud-receipt:v2"
+    assert msg[19:51] == base58.b58decode(SESSION_A)
+    assert struct.unpack("<Q", msg[139:147])[0] == rc["cumulative_cost"]
 
 
 def test_receipts_accumulate_per_session(client):
@@ -83,10 +96,29 @@ def test_receipts_accumulate_per_session(client):
             headers={"x-ai-cloud-session": session},
         ).json()["ai_cloud_receipt"]
 
-    a1, a2, b1 = call("A"), call("A"), call("B")
+    a1, a2, b1 = call(SESSION_A), call(SESSION_A), call(SESSION_B)
     assert a2["cumulative_cost"] == a1["cost"] + a2["cost"]
     assert b1["cumulative_cost"] == b1["cost"]
-    assert client.get("/v1/sessions/A").json()["cumulative_cost"] == a2["cumulative_cost"]
+    assert client.get(f"/v1/sessions/{SESSION_A}").json() == a2
+
+
+def test_no_session_uses_zero_pubkey(client):
+    r = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "x"}]})
+    assert r.json()["ai_cloud_receipt"]["session"] == NO_SESSION
+
+
+@pytest.mark.parametrize("session", ["not-base58-0OIl", "abc"])
+def test_rejects_invalid_session(client, session):
+    r = client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "x"}]},
+        headers={"x-ai-cloud-session": session},
+    )
+    assert r.status_code == 400
+
+
+def test_unknown_session_404(client):
+    assert client.get(f"/v1/sessions/{SESSION_B}").status_code == 404
 
 
 def test_streaming_not_supported(client):
