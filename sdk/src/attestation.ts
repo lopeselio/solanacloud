@@ -1,3 +1,4 @@
+import { verifyAzureSnp } from "./azure-snp.js";
 import { b58, reportDataFor, utf8ToBytes, verifyEd25519 } from "./crypto.js";
 import type { AttestationReport, ExpectedEnclave } from "./types.js";
 
@@ -46,6 +47,21 @@ export function verifyAttestation(
       );
       if (!verifyEd25519(Buffer.from(report.quote, "base64"), msg, signer)) {
         throw new AttestationError("stub quote signature invalid");
+      }
+      return;
+    }
+    case "azure-snp": {
+      if (!report.evidence) throw new AttestationError("azure-snp report without evidence");
+      let verified;
+      try {
+        verified = verifyAzureSnp(report.evidence, report.report_data);
+      } catch (e) {
+        throw new AttestationError(`azure-snp evidence rejected: ${(e as Error).message}`);
+      }
+      // The claimed measurement (already checked against the chain above) must
+      // be the one the hardware evidence actually produces.
+      if (verified.measurement !== report.measurement) {
+        throw new AttestationError("claimed measurement does not match hardware evidence");
       }
       return;
     }

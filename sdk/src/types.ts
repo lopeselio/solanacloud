@@ -1,14 +1,18 @@
+import type { AzureSnpEvidence } from "./azure-snp.js";
+
 export interface AttestationReport {
   version: number;
-  tee: "stub" | "tdx" | string;
+  tee: "stub" | "azure-snp" | "tdx" | string;
   /** hex sha256 measurement; must equal the onchain Measurement.hash */
   measurement: string;
   /** base58 ed25519 receipt-signing key; must equal Enclave.signer */
   signer: string;
   nonce: string;
   report_data: string;
-  /** base64 quote */
+  /** base64 quote (stub) */
   quote: string;
+  /** structured hardware evidence (azure-snp) */
+  evidence?: AzureSnpEvidence;
   model: string;
   price_per_1k_tokens: number;
 }
