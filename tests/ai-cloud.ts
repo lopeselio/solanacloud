@@ -1,11 +1,42 @@
 import * as anchor from "@coral-xyz/anchor";
 import { Program, BN } from "@coral-xyz/anchor";
-import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
+import {
+  Ed25519Program,
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  TransactionInstruction,
+} from "@solana/web3.js";
 import { createHash } from "crypto";
 import { expect } from "chai";
 import { AiCloud } from "../target/types/ai_cloud";
 
 const seed = (s: string) => Buffer.from(s);
+
+/** Receipt v2: see programs/ai-cloud/src/receipt.rs for the layout. */
+function receiptMessage(session: PublicKey, cumulative: number, cost = 0): Buffer {
+  const u64 = (n: number) => {
+    const b = Buffer.alloc(8);
+    b.writeBigUInt64LE(BigInt(n));
+    return b;
+  };
+  return Buffer.concat([
+    Buffer.from("ai-cloud-receipt:v2"),
+    session.toBuffer(),
+    Buffer.alloc(32, 1), // request hash
+    Buffer.alloc(32, 2), // response hash
+    u64(10),
+    u64(20),
+    u64(cost),
+    u64(cumulative),
+  ]);
+}
+
+const signReceipt = (signer: Keypair, session: PublicKey, cumulative: number) =>
+  Ed25519Program.createInstructionWithPrivateKey({
+    privateKey: signer.secretKey,
+    message: receiptMessage(session, cumulative),
+  });
 
 describe("ai-cloud", () => {
   const provider = anchor.AnchorProvider.env();
@@ -103,26 +134,60 @@ describe("ai-cloud", () => {
     expect(s.operator.toBase58()).to.eq(operator.publicKey.toBase58());
   });
 
-  it("settles cumulative usage and rejects bad settlements", async () => {
-    const before = await conn.getBalance(operator.publicKey);
-    const settle = (n: number, signer = operator) =>
-      program.methods
-        .settleUsage(new BN(n))
-        .accounts({ operator: signer.publicKey, session: sessionPda })
-        .signers([signer])
-        .rpc();
+  const settle = (pre: TransactionInstruction[], signer = operator) =>
+    program.methods
+      .settleUsage()
+      .accountsPartial({ operator: signer.publicKey, session: sessionPda })
+      .preInstructions(pre)
+      .signers([signer])
+      .rpc();
 
-    await settle(100_000);
-    await settle(250_000);
-    await expectError(settle(200_000), "SpendNotMonotonic");
-    await expectError(settle(2 * LAMPORTS_PER_SOL), "ExceedsDeposit");
-    await expectError(settle(300_000, user), "Unauthorized");
+  it("settles against enclave-signed cumulative receipts", async () => {
+    const before = await conn.getBalance(operator.publicKey);
+    await settle([signReceipt(enclaveSigner, sessionPda, 100_000)]);
+    await settle([signReceipt(enclaveSigner, sessionPda, 250_000)]);
 
     const s = await program.account.session.fetch(sessionPda);
     expect(s.spent.toNumber()).to.eq(250_000);
+    expect(s.signer.toBase58()).to.eq(enclaveSigner.publicKey.toBase58());
     const after = await conn.getBalance(operator.publicKey);
-    // operator pays tx fees, so check the gain is close to 250k lamports
+    // operator pays tx fees (incl. the Ed25519 signature), so allow some slack
     expect(after - before).to.be.greaterThan(250_000 - 50_000);
+  });
+
+  it("rejects replayed, oversized, and misdirected receipts", async () => {
+    await expectError(settle([signReceipt(enclaveSigner, sessionPda, 200_000)]), "SpendNotMonotonic");
+    await expectError(
+      settle([signReceipt(enclaveSigner, sessionPda, 2 * LAMPORTS_PER_SOL)]),
+      "ExceedsDeposit",
+    );
+    await expectError(
+      settle([signReceipt(Keypair.generate(), sessionPda, 300_000)]),
+      "ReceiptSignerMismatch",
+    );
+    await expectError(
+      settle([signReceipt(enclaveSigner, Keypair.generate().publicKey, 300_000)]),
+      "ReceiptSessionMismatch",
+    );
+    await expectError(settle([signReceipt(enclaveSigner, sessionPda, 300_000)], user), "Unauthorized");
+  });
+
+  it("rejects settlement without a receipt or with a forged signature", async () => {
+    await expectError(settle([]), "MissingReceipt");
+
+    const forged = Ed25519Program.createInstructionWithPublicKey({
+      publicKey: enclaveSigner.publicKey.toBytes(),
+      message: receiptMessage(sessionPda, 900_000),
+      signature: Buffer.alloc(64, 7),
+    });
+    try {
+      await settle([forged]);
+      expect.fail("forged signature accepted");
+    } catch (e: any) {
+      expect(String(e)).to.not.include("forged signature accepted");
+    }
+    const s = await program.account.session.fetch(sessionPda);
+    expect(s.spent.toNumber()).to.eq(250_000);
   });
 
   it("blocks the user from closing before expiry", async () => {
