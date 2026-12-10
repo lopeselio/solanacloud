@@ -1,0 +1,22 @@
+[project]
+name = "ai-cloud-server"
+version = "0.1.0"
+description = "Enclave-side OpenAI-compatible inference gateway with attestation and signed usage receipts"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "httpx>=0.28",
+  "cryptography>=44",
+  "base58>=2.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
