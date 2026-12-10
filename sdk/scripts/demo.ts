@@ -4,6 +4,9 @@
  *   user opens an escrowed session → client attests + chats → operator settles
  *   with an enclave-signed receipt that the program verifies.
  *
+ * Point SERVER_URL at an Azure confidential VM to run against real SEV-SNP
+ * attestation (stub attestation is then rejected).
+ *
  * Prereqs (see README):
  *   solana-test-validator --reset --bpf-program <PROGRAM_ID> ../target/deploy/ai_cloud.so
  *   (cd ../server && BACKEND=echo uv run uvicorn ai_cloud_server.app:app --port 8080)
@@ -69,7 +72,7 @@ async function main() {
   step(2, "Admin approves the enclave image measurement");
   if (!(await connection.getAccountInfo(pdas.config()))) await admin.initialize();
   if (!(await connection.getAccountInfo(pdas.measurement(boot.measurement)))) {
-    await admin.approveMeasurement(boot.measurement, "server v0.1.0 (stub)");
+    await admin.approveMeasurement(boot.measurement, `gateway v0.1 (${boot.tee})`);
   }
 
   step(3, "Operator registers the enclave onchain");
@@ -89,7 +92,13 @@ async function main() {
   console.log(`    session ${session.toBase58()}`);
 
   step(5, "Client attests the enclave against the chain, then chats");
-  const client = new AiCloudClient({ program: user, enclave: enclaveAddr, session, allowStub: true });
+  // Stub attestation is only accepted when the gateway is running locally in stub mode.
+  const client = new AiCloudClient({
+    program: user,
+    enclave: enclaveAddr,
+    session,
+    allowStub: boot.tee === "stub",
+  });
   const report = await client.connect();
   console.log(`    attestation ok (tee=${report.tee})`);
   for (const prompt of ["hello from solana", "what is a TEE?"]) {
