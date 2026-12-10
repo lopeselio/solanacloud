@@ -1,0 +1,93 @@
+"""OpenAI-compatible gateway that runs inside the enclave.
+
+Endpoints:
+    GET  /v1/attestation?nonce=<hex>  fresh attestation report bound to the nonce
+    GET  /v1/models                   served model
+    POST /v1/chat/completions         completion + `ai_cloud_receipt`
+    GET  /v1/sessions/{session}       cumulative cost the enclave has signed for
+
+Send the onchain Session PDA in the `X-AI-Cloud-Session` header so that
+receipts accumulate per session.
+"""
+from __future__ import annotations
+
+import json
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Query, Request
+
+from .attestation import make_provider
+from .backends import make_backend
+from .config import Settings
+from .keys import EnclaveKey
+from .receipts import Ledger
+
+SESSION_HEADER = "x-ai-cloud-session"
+MAX_NONCE_BYTES = 64
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    key = EnclaveKey.load_or_generate(settings.enclave_key_path)
+    attestation = make_provider(settings.attestation, key, settings.stub_image_id)
+    backend = make_backend(settings.backend, settings.model, settings.vllm_url)
+    ledger = Ledger(key, settings.price_per_1k_tokens)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        await backend.aclose()
+
+    app = FastAPI(title="solana-ai-cloud enclave gateway", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.key = key
+    app.state.ledger = ledger
+
+    @app.get("/v1/attestation")
+    def get_attestation(nonce: str = Query(..., description="hex-encoded client nonce")):
+        try:
+            nonce_bytes = bytes.fromhex(nonce)
+        except ValueError:
+            raise HTTPException(400, "nonce must be hex")
+        if not 16 <= len(nonce_bytes) <= MAX_NONCE_BYTES:
+            raise HTTPException(400, f"nonce must be 16..{MAX_NONCE_BYTES} bytes")
+        report = attestation.report(nonce_bytes)
+        report["model"] = settings.model
+        report["price_per_1k_tokens"] = settings.price_per_1k_tokens
+        return report
+
+    @app.get("/v1/models")
+    def list_models():
+        return {"object": "list", "data": [{"id": settings.model, "object": "model"}]}
+
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request):
+        raw = await request.body()
+        try:
+            body = json.loads(raw)
+        except json.JSONDecodeError:
+            raise HTTPException(400, "invalid JSON")
+        if body.get("stream"):
+            raise HTTPException(501, "streaming is not supported yet")
+
+        result = await backend.complete(body)
+        content = result["choices"][0]["message"].get("content") or ""
+        usage = result.get("usage", {})
+        receipt = ledger.issue(
+            session=request.headers.get(SESSION_HEADER),
+            request_body=raw,
+            response_content=content,
+            prompt_tokens=int(usage.get("prompt_tokens", 0)),
+            completion_tokens=int(usage.get("completion_tokens", 0)),
+        )
+        result["ai_cloud_receipt"] = receipt.to_dict()
+        return result
+
+    @app.get("/v1/sessions/{session}")
+    def session_total(session: str):
+        return {"session": session, "cumulative_cost": ledger.cumulative(session)}
+
+    return app
+
+
+app = create_app()
