@@ -51,4 +51,12 @@ pub mod ai_cloud {
     pub fn top_up_session(ctx: Context<TopUpSession>, amount: u64, extend_secs: i64) -> Result<()> {
         instructions::session::top_up(ctx, amount, extend_secs)
     }
+
+    pub fn settle_usage(ctx: Context<SettleUsage>, cumulative_spent: u64) -> Result<()> {
+        instructions::settle::settle(ctx, cumulative_spent)
+    }
+
+    pub fn close_session(ctx: Context<CloseSession>) -> Result<()> {
+        instructions::close::close(ctx)
+    }
 }
