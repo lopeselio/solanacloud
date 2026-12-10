@@ -1,23 +1,30 @@
-import { b58, sha256Hex, utf8ToBytes, verifyEd25519 } from "./crypto.js";
+import { b58, hexToBytes, sha256Hex, utf8ToBytes, verifyEd25519 } from "./crypto.js";
 import type { Receipt } from "./types.js";
 
-const RECEIPT_DOMAIN = "ai-cloud-receipt:v1";
+/** Matches programs/ai-cloud/src/receipt.rs. */
+export const RECEIPT_DOMAIN = utf8ToBytes("ai-cloud-receipt:v2");
+export const RECEIPT_LEN = 147;
+/** The all-zero pubkey, used when no session header is sent. */
+export const NO_SESSION = "11111111111111111111111111111111";
 
 export class ReceiptError extends Error {}
 
+/** The exact 147 bytes the enclave signs and the program parses. */
 export function receiptMessage(r: Receipt): Uint8Array {
-  return utf8ToBytes(
-    [
-      RECEIPT_DOMAIN,
-      r.session,
-      r.request_hash,
-      r.response_hash,
-      r.prompt_tokens,
-      r.completion_tokens,
-      r.cost,
-      r.cumulative_cost,
-    ].join("|"),
-  );
+  const msg = new Uint8Array(RECEIPT_LEN);
+  const view = new DataView(msg.buffer);
+  const session = b58.decode(r.session);
+  if (session.length !== 32) throw new ReceiptError("session must be a 32-byte pubkey");
+
+  msg.set(RECEIPT_DOMAIN, 0);
+  msg.set(session, 19);
+  msg.set(hexToBytes(r.request_hash), 51);
+  msg.set(hexToBytes(r.response_hash), 83);
+  view.setBigUint64(115, BigInt(r.prompt_tokens), true);
+  view.setBigUint64(123, BigInt(r.completion_tokens), true);
+  view.setBigUint64(131, BigInt(r.cost), true);
+  view.setBigUint64(139, BigInt(r.cumulative_cost), true);
+  return msg;
 }
 
 /**

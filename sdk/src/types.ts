@@ -22,8 +22,9 @@ export interface Receipt {
   cost: number;
   cumulative_cost: number;
   signer: string;
-  /** base58 ed25519 signature */
+  /** base58 ed25519 signature over the 147-byte v2 message */
   signature: string;
+  version: number;
 }
 
 export interface ChatMessage {
