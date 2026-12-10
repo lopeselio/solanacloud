@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { AttestationError, verifyAttestation } from "../src/attestation.ts";
 import { b58, reportDataFor, sha256Hex, utf8ToBytes } from "../src/crypto.ts";
-import { ReceiptError, receiptMessage, verifyReceipt } from "../src/receipt.ts";
+import { NO_SESSION, RECEIPT_LEN, ReceiptError, receiptMessage, verifyReceipt } from "../src/receipt.ts";
 import type { AttestationReport, Receipt } from "../src/types.ts";
 
 const sk = ed25519.utils.randomSecretKey();
@@ -77,7 +77,7 @@ describe("verifyReceipt", () => {
 
   function signed(over: Partial<Receipt> = {}): Receipt {
     const r: Receipt = {
-      session: "none",
+      session: NO_SESSION,
       request_hash: sha256Hex(body),
       response_hash: sha256Hex(content),
       prompt_tokens: 3,
@@ -86,6 +86,7 @@ describe("verifyReceipt", () => {
       cumulative_cost: 50,
       signer,
       signature: "",
+      version: 2,
       ...over,
     };
     r.signature = b58.encode(ed25519.sign(receiptMessage(r), sk));
@@ -99,6 +100,13 @@ describe("verifyReceipt", () => {
   it("rejects a tampered cost", () => {
     const r = { ...signed(), cumulative_cost: 1 };
     assert.throws(() => verifyReceipt(r, body, content, signer), /signature invalid/);
+  });
+
+  it("encodes the 147-byte layout the program parses", () => {
+    const msg = receiptMessage(signed({ cumulative_cost: 0x0102 }));
+    assert.equal(msg.length, RECEIPT_LEN);
+    assert.equal(Buffer.from(msg.subarray(0, 19)).toString(), "ai-cloud-receipt:v2");
+    assert.equal(Buffer.from(msg).readBigUInt64LE(139), 0x0102n);
   });
 
   it("rejects a receipt for a different response", () => {
