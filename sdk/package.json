@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.json",
     "sync-idl": "cp ../target/idl/ai_cloud.json src/idl/ai_cloud.json && cp ../target/types/ai_cloud.ts src/idl/ai_cloud.ts",
     "test": "node --test --import tsx test/*.test.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "attest": "tsx scripts/attest.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",
