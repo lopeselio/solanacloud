@@ -27,6 +27,7 @@ import json
 import subprocess
 import tempfile
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -49,6 +50,18 @@ MEASURED_PCRS: tuple[int, ...] = (0, 1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14)
 HCL_HEADER_LEN = 32
 SNP_REPORT_LEN = 1184
 SNP_MEASUREMENT = slice(0x90, 0xC0)
+
+
+FRESH_REPORT_ATTEMPTS = 50
+FRESH_REPORT_DELAY_S = 0.02
+
+
+def hcl_user_data(hcl_report: bytes) -> bytes:
+    """The 64 bytes of user data the HCL report was generated for."""
+    rt = hcl_report[HCL_HEADER_LEN + SNP_REPORT_LEN :]
+    size = int.from_bytes(rt[16:20], "little")
+    runtime = json.loads(rt[20 : 20 + size])
+    return bytes.fromhex(runtime["user-data"])
 
 
 def snp_measurement(hcl_report: bytes) -> bytes:
@@ -112,7 +125,16 @@ class AzureSnpAttestation(AttestationProvider):
             (t / "ud").write_bytes(report_data.ljust(64, b"\0"))
             self._ensure_user_data_index()
             self._run("tpm2_nvwrite", "-C", "o", "-i", str(t / "ud"), USER_DATA_INDEX)
-            self._run("tpm2_nvread", "-C", "o", "-o", str(t / "hcl"), HCL_REPORT_INDEX)
+            # The paravisor regenerates the report asynchronously: until it has,
+            # reads return the previous report (with someone else's user data).
+            want = report_data.ljust(64, b"\0")
+            for _ in range(FRESH_REPORT_ATTEMPTS):
+                self._run("tpm2_nvread", "-C", "o", "-o", str(t / "hcl"), HCL_REPORT_INDEX)
+                if hcl_user_data((t / "hcl").read_bytes()) == want:
+                    break
+                time.sleep(FRESH_REPORT_DELAY_S)
+            else:
+                raise RuntimeError("HCL report was not regenerated for our user data")
 
             pcr_sel = "sha256:" + ",".join(map(str, MEASURED_PCRS))
             self._run(
