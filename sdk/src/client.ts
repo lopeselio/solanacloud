@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { PublicKey } from "@solana/web3.js";
 import { AttestationError, verifyAttestation } from "./attestation.ts";
 import { utf8ToBytes } from "./crypto.ts";
+import { checkGpuRevocation } from "./nvidia-ocsp.ts";
 import { verifyGpuRims } from "./nvidia-rim.ts";
 import type { AiCloudProgram, OnchainEnclave } from "./program.ts";
 import { NO_SESSION, ReceiptError, verifyReceipt } from "./receipt.ts";
@@ -22,10 +23,11 @@ export interface ClientOptions {
   /** Custom fetch for plain-HTTP gateways (tests). HTTPS always uses the pinned transport. */
   fetch?: typeof fetch;
   /**
-   * Check each attested GPU against NVIDIA's signed reference values (RIMs),
-   * fetched from NVIDIA's RIM service. Defaults to true.
+   * Check each attested GPU with NVIDIA's online services: its measurements
+   * against the signed reference values (RIMs), and its certificates and the
+   * RIMs' against NVIDIA's OCSP responder. Defaults to true.
    */
-  checkGpuRims?: boolean;
+  checkGpuOnline?: boolean;
 }
 
 /** RIMs are immutable per ID, so one cache serves every client in the process. */
@@ -100,14 +102,17 @@ export class AiCloudClient {
     }
 
     const hw = verifyAttestation(report, nonce, enclave, { allowStub: this.opts.allowStub });
-    if (this.opts.checkGpuRims !== false) {
-      for (const gpu of hw?.gpus ?? []) {
-        try {
-          await verifyGpuRims(gpu, { cache: rimCache });
-        } catch (e) {
-          throw new AttestationError(`GPU failed NVIDIA reference values: ${(e as Error).message}`);
-        }
-      }
+    if (this.opts.checkGpuOnline !== false && hw) {
+      const evidence = report.evidence?.gpus ?? [];
+      await Promise.all(
+        hw.gpus.map(async (gpu, i) => {
+          try {
+            await Promise.all([verifyGpuRims(gpu, { cache: rimCache }), checkGpuRevocation(evidence[i].cert_chain)]);
+          } catch (e) {
+            throw new AttestationError(`GPU ${i} failed NVIDIA's online checks: ${(e as Error).message}`);
+          }
+        }),
+      );
     }
 
     if (observe) {
