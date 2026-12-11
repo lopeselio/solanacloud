@@ -111,7 +111,7 @@ export async function attest(): Promise<Attested> {
   } catch (e) {
     return fail("hardware", "Genuine AMD SEV-SNP hardware", (e as Error).message);
   }
-  pass("hardware", "Genuine AMD SEV-SNP hardware", "AMD root → VCEK → SNP report signature, debug off, secure boot on");
+  pass("hardware", "Genuine AMD SEV-SNP hardware", "AMD root → VCEK → SNP report signature; VCEK bound to this chip and its TCB, firmware at or above AMD's minimum; debug off, secure boot on");
   pass("boot", "Measured boot chain", "vTPM quote over PCRs 0–4, 6–9, 11–14, signed for our report_data");
   if (v.gpus.length > 0) {
     pass("gpu", "Genuine NVIDIA H100 in CC mode", `${v.gpus.length} GPU report(s) chain to NVIDIA's root and sign our nonce`);
