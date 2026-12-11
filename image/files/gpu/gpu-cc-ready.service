@@ -1,0 +1,14 @@
+[Unit]
+Description=Check H100 confidential-computing mode and accept CUDA work
+After=nvidia-persistenced.service
+Requires=nvidia-persistenced.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Fails (and so blocks vLLM and the gateway) unless CC mode is on and devtools mode is off.
+ExecStart=/opt/ai-cloud-server/.venv/bin/python -m ai_cloud_server.nvidia_gpu --set-ready
+
+[Install]
+WantedBy=multi-user.target

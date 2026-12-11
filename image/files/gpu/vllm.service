@@ -1,0 +1,20 @@
+[Unit]
+Description=vLLM inference server (enclave-local, weights baked into the measured image)
+After=gpu-cc-ready.service
+Requires=gpu-cc-ready.service
+
+[Service]
+Environment=HOME=/var/lib/vllm
+Environment=HF_HUB_OFFLINE=1
+Environment=VLLM_NO_USAGE_STATS=1
+Environment=DO_NOT_TRACK=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+StateDirectory=vllm
+# Eager mode: no torch.compile or CUDA-graph capture on every boot (caches live in RAM).
+ExecStart=/opt/vllm/bin/vllm serve /opt/models/@MODEL_DIR@ \
+  --served-model-name @MODEL_NAME@ --host 127.0.0.1 --port 8001 --max-model-len 8192 --enforce-eager
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
