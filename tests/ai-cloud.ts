@@ -64,12 +64,13 @@ describe("ai-cloud", () => {
     await conn.confirmTransaction({ signature: sig, ...(await conn.getLatestBlockhash()) });
   };
 
-  const expectError = async (p: Promise<unknown>, code: string) => {
+  const expectError = async (p: Promise<unknown>, code: string | RegExp) => {
     try {
       await p;
       expect.fail(`expected ${code}`);
     } catch (e: any) {
-      expect(String(e)).to.include(code);
+      if (typeof code === "string") expect(String(e)).to.include(code);
+      else expect(String(e)).to.match(code);
     }
   };
 
@@ -102,6 +103,37 @@ describe("ai-cloud", () => {
     expect(m.label).to.eq("server v0.1.0");
   });
 
+  const providerPda = pda(seed("provider"), operator.publicKey.toBuffer());
+
+  it("requires a provider before listing an enclave", async () => {
+    await expectError(
+      program.methods
+        .registerEnclave({
+          signer: enclaveSigner.publicKey,
+          model: "m",
+          endpoint: "e",
+          pricePerThousandTokens: new BN(1),
+        })
+        .accounts({ operator: operator.publicKey, measurement: measurementPda })
+        .signers([operator])
+        .rpc(),
+      "AccountNotInitialized",
+    );
+  });
+
+  it("registers a provider with zeroed reputation", async () => {
+    await program.methods
+      .registerProvider("Test Provider", "https://example.com")
+      .accounts({ operator: operator.publicKey })
+      .signers([operator])
+      .rpc();
+    const p = await program.account.provider.fetch(providerPda);
+    expect(p.name).to.eq("Test Provider");
+    expect(p.sessionsOpened.toNumber()).to.eq(0);
+    expect(p.lamportsEarned.toNumber()).to.eq(0);
+    expect(p.registeredAt.toNumber()).to.be.greaterThan(0);
+  });
+
   it("registers an enclave against an approved measurement", async () => {
     await program.methods
       .registerEnclave({
@@ -132,6 +164,8 @@ describe("ai-cloud", () => {
     const s = await program.account.session.fetch(sessionPda);
     expect(s.deposited.toString()).to.eq(amount.toString());
     expect(s.operator.toBase58()).to.eq(operator.publicKey.toBase58());
+    const p = await program.account.provider.fetch(providerPda, "processed");
+    expect(p.sessionsOpened.toNumber()).to.eq(1);
   });
 
   const settle = (pre: TransactionInstruction[], signer = operator) =>
@@ -153,6 +187,12 @@ describe("ai-cloud", () => {
     const after = await conn.getBalance(operator.publicKey);
     // operator pays tx fees (incl. the Ed25519 signature), so allow some slack
     expect(after - before).to.be.greaterThan(250_000 - 50_000);
+
+    // Reputation comes only from verified receipts.
+    const p = await program.account.provider.fetch(providerPda);
+    expect(p.settlements.toNumber()).to.eq(2);
+    expect(p.lamportsEarned.toNumber()).to.eq(250_000);
+    expect(p.lastSettledAt.toNumber()).to.be.greaterThan(0);
   });
 
   it("rejects replayed, oversized, and misdirected receipts", async () => {
@@ -169,7 +209,13 @@ describe("ai-cloud", () => {
       settle([signReceipt(enclaveSigner, Keypair.generate().publicKey, 300_000)]),
       "ReceiptSessionMismatch",
     );
-    await expectError(settle([signReceipt(enclaveSigner, sessionPda, 300_000)], user), "Unauthorized");
+    // A stranger has no provider account and is not the session's operator.
+    await expectError(
+      settle([signReceipt(enclaveSigner, sessionPda, 300_000)], user),
+      /Unauthorized|AccountNotInitialized/,
+    );
+    const p = await program.account.provider.fetch(providerPda);
+    expect(p.lamportsEarned.toNumber()).to.eq(250_000); // rejected settlements don't count
   });
 
   it("rejects settlement without a receipt or with a forged signature", async () => {
