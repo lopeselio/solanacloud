@@ -1,6 +1,6 @@
-import { verifyAzureSnp } from "./azure-snp.js";
-import { b58, hexToBytes, reportDataFor, utf8ToBytes, verifyEd25519 } from "./crypto.js";
-import type { AttestationReport, ExpectedEnclave } from "./types.js";
+import { verifyAzureSnp } from "./azure-snp.ts";
+import { b58, hexToBytes, reportDataFor, utf8ToBytes, verifyEd25519 } from "./crypto.ts";
+import type { AttestationReport, ExpectedEnclave } from "./types.ts";
 
 const ATTEST_DOMAIN = "ai-cloud-attest:v1";
 

@@ -1,4 +1,4 @@
-import type { AzureSnpEvidence } from "./azure-snp.js";
+import type { AzureSnpEvidence } from "./azure-snp.ts";
 
 export interface AttestationReport {
   version: number;

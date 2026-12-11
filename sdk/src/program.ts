@@ -2,10 +2,10 @@ import anchor from "@coral-xyz/anchor";
 import type { AnchorProvider, Program as AnchorProgram } from "@coral-xyz/anchor";
 import { Ed25519Program, PublicKey } from "@solana/web3.js";
 import idl from "./idl/ai_cloud.json" with { type: "json" };
-import type { AiCloud } from "./idl/ai_cloud.js";
-import { b58, bytesToHex, hexToBytes } from "./crypto.js";
-import { receiptMessage } from "./receipt.js";
-import type { ExpectedEnclave, Receipt } from "./types.js";
+import type { AiCloud } from "./idl/ai_cloud.ts";
+import { b58, bytesToHex, hexToBytes } from "./crypto.ts";
+import { receiptMessage } from "./receipt.ts";
+import type { ExpectedEnclave, Receipt } from "./types.ts";
 
 // Anchor is CommonJS; Node's ESM loader only exposes its default export.
 const { BN, Program } = anchor;

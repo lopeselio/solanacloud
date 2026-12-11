@@ -1,7 +1,7 @@
-export * from "./attestation.js";
-export * from "./azure-snp.js";
-export * from "./client.js";
-export * from "./program.js";
-export * from "./receipt.js";
-export * from "./transport.js";
-export type * from "./types.js";
+export * from "./attestation.ts";
+export * from "./azure-snp.ts";
+export * from "./client.ts";
+export * from "./program.ts";
+export * from "./receipt.ts";
+export * from "./transport.ts";
+export type * from "./types.ts";

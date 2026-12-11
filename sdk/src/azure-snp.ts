@@ -13,9 +13,9 @@
  *   measurement = sha256(cpu measurement || gpu measurement 0 || ...)
  */
 import { X509Certificate, createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
-import { AMD_ARKS } from "./amd-roots.js";
-import { verifyQuote } from "./tpm.js";
-import { verifyGpuEvidence, type GpuEvidence, type VerifiedGpu } from "./nvidia-gpu.js";
+import { AMD_ARKS } from "./amd-roots.ts";
+import { verifyQuote } from "./tpm.ts";
+import { verifyGpuEvidence, type GpuEvidence, type VerifiedGpu } from "./nvidia-gpu.ts";
 
 export class SnpError extends Error {}
 

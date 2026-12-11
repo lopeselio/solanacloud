@@ -1,5 +1,5 @@
-import { b58, hexToBytes, sha256Hex, utf8ToBytes, verifyEd25519 } from "./crypto.js";
-import type { Receipt } from "./types.js";
+import { b58, hexToBytes, sha256Hex, utf8ToBytes, verifyEd25519 } from "./crypto.ts";
+import type { Receipt } from "./types.ts";
 
 /** Matches programs/ai-cloud/src/receipt.rs. */
 export const RECEIPT_DOMAIN = utf8ToBytes("ai-cloud-receipt:v2");

@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import type { PublicKey } from "@solana/web3.js";
-import { verifyAttestation } from "./attestation.js";
-import { utf8ToBytes } from "./crypto.js";
-import type { AiCloudProgram, OnchainEnclave } from "./program.js";
-import { NO_SESSION, ReceiptError, verifyReceipt } from "./receipt.js";
-import { PinnedTransport, TlsPinError } from "./transport.js";
-import type { AttestationReport, ChatCompletion, ChatMessage, Receipt } from "./types.js";
+import { verifyAttestation } from "./attestation.ts";
+import { utf8ToBytes } from "./crypto.ts";
+import type { AiCloudProgram, OnchainEnclave } from "./program.ts";
+import { NO_SESSION, ReceiptError, verifyReceipt } from "./receipt.ts";
+import { PinnedTransport, TlsPinError } from "./transport.ts";
+import type { AttestationReport, ChatCompletion, ChatMessage, Receipt } from "./types.ts";
 
 export const SESSION_HEADER = "x-ai-cloud-session";
 

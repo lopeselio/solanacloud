@@ -18,7 +18,7 @@
  * folded into the enclave measurement that an admin approves onchain.
  */
 import { X509Certificate, createHash, verify as cryptoVerify } from "node:crypto";
-import { NVIDIA_DEVICE_ROOT } from "./nvidia-roots.js";
+import { NVIDIA_DEVICE_ROOT } from "./nvidia-roots.ts";
 
 export class GpuError extends Error {}
 
