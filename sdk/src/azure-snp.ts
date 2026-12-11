@@ -7,10 +7,15 @@
  *   runtime JSON["user-data"] == our report_data (binds signer + nonce)
  *   runtime JSON HCLAkPub → TPM quote (qualifying data = report_data) → PCRs
  *   measurement = sha256(SNP launch measurement || PCR values)
+ *
+ * With GPUs attached, each GPU's H100 report must use report_data as its
+ * nonce, and the measurement also covers the GPU measurements:
+ *   measurement = sha256(cpu measurement || gpu measurement 0 || ...)
  */
 import { X509Certificate, createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { AMD_ARKS } from "./amd-roots.js";
 import { verifyQuote } from "./tpm.js";
+import { verifyGpuEvidence, type GpuEvidence, type VerifiedGpu } from "./nvidia-gpu.js";
 
 export class SnpError extends Error {}
 
@@ -19,6 +24,8 @@ export interface AzureSnpEvidence {
   tpm_quote: { message: string; signature: string; pcrs: number[]; pcr_values: string };
   vcek_cert: string;
   cert_chain: string;
+  /** NVIDIA H100 evidence, one entry per GPU (absent on CPU-only VMs) */
+  gpus?: GpuEvidence[];
 }
 
 /** PCRs the measurement must cover: everything stable across reboots. */
@@ -74,7 +81,10 @@ export function verifySnpReportSignature(report: Buffer, vcek: X509Certificate):
 
 export interface VerifiedAzureSnp {
   measurement: string;
+  /** measurement of the CPU side alone */
+  cpuMeasurement: string;
   snpMeasurement: string;
+  gpus: VerifiedGpu[];
   pcrValues: Record<number, string>;
 }
 
@@ -124,9 +134,20 @@ export function verifyAzureSnp(evidence: AzureSnpEvidence, reportDataHex: string
   });
 
   const snpMeasurement = report.subarray(0x90, 0xc0);
-  const measurement = createHash("sha256").update(snpMeasurement).update(pcrValues).digest("hex");
+  const cpuMeasurement = createHash("sha256").update(snpMeasurement).update(pcrValues).digest();
+
+  // 5. Every attached GPU is a genuine H100 in CC mode, attesting to the same report_data.
+  const gpus = (evidence.gpus ?? []).map((g) => verifyGpuEvidence(g, reportDataHex));
+  let measurement = cpuMeasurement.toString("hex");
+  if (gpus.length > 0) {
+    const h = createHash("sha256").update(cpuMeasurement);
+    for (const g of gpus) h.update(Buffer.from(g.measurement, "hex"));
+    measurement = h.digest("hex");
+  }
   return {
     measurement,
+    cpuMeasurement: cpuMeasurement.toString("hex"),
+    gpus,
     snpMeasurement: snpMeasurement.toString("hex"),
     pcrValues: Object.fromEntries(
       q.pcrs.map((p, i) => [p, pcrValues.subarray(i * 32, i * 32 + 32).toString("hex")]),
