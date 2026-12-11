@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
 import { verifyAttestation } from "../src/attestation.ts";
-import { verifyAzureSnp } from "../src/azure-snp.ts";
+import { checkMinimumTcb, checkVcekBinding, verifyAzureSnp } from "../src/azure-snp.ts";
 import type { AttestationReport } from "../src/types.ts";
 
 const fixture: AttestationReport = JSON.parse(
@@ -99,5 +99,53 @@ describe("azure-snp (real hardware evidence)", () => {
     r.evidence!.gpus = [{ attestation_report: gpu.attestation_report, cert_chain: gpu.cert_chain }];
     assert.throws(() => verifyAzureSnp(r.evidence!, r.report_data), /nonce/);
     assert.throws(() => verifyAttestation(r, nonce, expected), /rejected/);
+  });
+});
+
+describe("azure-snp VCEK binding and TCB floor", () => {
+  const ev = fixture.evidence!;
+  const report = () => Buffer.from(ev.hcl_report, "base64").subarray(32, 32 + 1184);
+  const vcek = new X509Certificate(ev.vcek_cert);
+
+  it("binds the real VCEK to the report's chip and reported TCB", () => {
+    const { product, reportedTcb } = checkVcekBinding(Buffer.from(report()), vcek);
+    assert.equal(product, "Milan");
+    assert.deepEqual(reportedTcb, { bootloader: 4, tee: 0, snp: 28, microcode: 222 });
+    const v = verifyAzureSnp(ev, fixture.report_data);
+    assert.equal(v.product, "Milan");
+  });
+
+  it("rejects a VCEK for another chip", () => {
+    const r = Buffer.from(report());
+    r[0x1a0] ^= 0x01;
+    assert.throws(() => checkVcekBinding(r, vcek), /different chip/);
+  });
+
+  it("rejects a VCEK issued for a different TCB", () => {
+    const r = Buffer.from(report());
+    r[0x180 + 7] -= 1; // microcode SPL
+    assert.throws(() => checkVcekBinding(r, vcek), /issued for microcode 222/);
+  });
+
+  it("rejects a masked chip_id", () => {
+    const r = Buffer.from(report());
+    r.writeUInt32LE(r.readUInt32LE(0x48) | 0b10, 0x48);
+    assert.throws(() => checkVcekBinding(r, vcek), /masked/);
+  });
+
+  it("enforces the TCB floor for the processor line", () => {
+    const tcb = { bootloader: 4, tee: 0, snp: 28, microcode: 222 };
+    checkMinimumTcb("Milan", tcb);
+    checkMinimumTcb("Milan", { bootloader: 4, tee: 0, snp: 24, microcode: 219 }); // exactly the floor
+    checkMinimumTcb("Turin", { bootloader: 0, tee: 0, snp: 0, microcode: 0 }); // no floor
+    assert.throws(() => checkMinimumTcb("Milan", { ...tcb, snp: 23 }), /snp 23 is below the minimum 24/);
+    assert.throws(
+      () => checkMinimumTcb("Genoa", { bootloader: 10, tee: 0, snp: 23, microcode: 83 }),
+      /microcode 83 is below the minimum 84/,
+    );
+    assert.throws(
+      () => verifyAzureSnp(ev, fixture.report_data, { minTcb: { Milan: { ...tcb, microcode: 223 } } }),
+      /microcode 222 is below the minimum 223/,
+    );
   });
 });
