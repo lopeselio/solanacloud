@@ -13,9 +13,9 @@
  * The gateway uses report_data as the GPU nonce, so a GPU report is bound to
  * the same signer key, TLS key and client nonce as the CPU evidence.
  *
- * Not checked here (see docs/architecture.md): NVIDIA's signed reference
- * measurements (RIMs) and OCSP revocation. Instead, the GPU measurements are
- * folded into the enclave measurement that an admin approves onchain.
+ * The GPU measurements are folded into the enclave measurement that an admin
+ * approves onchain. nvidia-rim.ts additionally checks them against NVIDIA's
+ * signed reference values (RIMs), which needs the network.
  */
 import { X509Certificate, createHash, verify as cryptoVerify } from "node:crypto";
 import { NVIDIA_DEVICE_ROOT } from "./nvidia-roots.ts";
@@ -36,6 +36,10 @@ export interface VerifiedGpu {
   measurements: string[];
   driverVersion: string;
   vbiosVersion: string;
+  /** board identifiers, used to find the VBIOS RIM */
+  project: string;
+  projectSku: string;
+  chipSku: string;
   fwid: string;
 }
 
@@ -44,7 +48,7 @@ const SIGNATURE_LEN = 96;
 const SPDM_GET_MEASUREMENTS = 0xe0;
 const SPDM_MEASUREMENTS = 0x60;
 const CHAIN_LEN = 5;
-const OPAQUE = { DRIVER_VERSION: 3, VBIOS_VERSION: 6, FWID: 20 } as const;
+const OPAQUE = { DRIVER_VERSION: 3, VBIOS_VERSION: 6, CHIP_SKU: 15, PROJECT: 17, PROJECT_SKU: 18, FWID: 20 } as const;
 const TCG_DICE_FWID_OIDS = ["2.23.133.5.4.1", "2.23.133.5.4.1.1"];
 
 interface ParsedReport {
@@ -172,6 +176,9 @@ export function verifyGpuEvidence(ev: GpuEvidence, expectedNonceHex: string, now
     measurements: ordered.map((m) => m.toString("hex")),
     driverVersion: cstr(r.opaque.get(OPAQUE.DRIVER_VERSION)),
     vbiosVersion: vbios(r.opaque.get(OPAQUE.VBIOS_VERSION)),
+    project: cstr(r.opaque.get(OPAQUE.PROJECT)),
+    projectSku: cstr(r.opaque.get(OPAQUE.PROJECT_SKU)),
+    chipSku: cstr(r.opaque.get(OPAQUE.CHIP_SKU)),
     fwid: fwid.toString("hex"),
   };
 }
