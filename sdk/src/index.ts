@@ -1,6 +1,7 @@
 export * from "./attestation.ts";
 export * from "./azure-snp.ts";
 export * from "./client.ts";
+export * from "./credits.ts";
 export * from "./marketplace.ts";
 export * from "./nvidia-ocsp.ts";
 export * from "./nvidia-rim.ts";
@@ -11,3 +12,4 @@ export * from "./program.ts";
 export * from "./receipt.ts";
 export * from "./transport.ts";
 export type * from "./types.ts";
+export * from "./x402.ts";

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { PublicKey } from "@solana/web3.js";
 import { AttestationError, verifyAttestation } from "./attestation.ts";
+import { CREDIT_HEADER, CreditError, type CreditGrant, parseCredit } from "./credits.ts";
 import { utf8ToBytes } from "./crypto.ts";
 import { checkGpuRevocation } from "./nvidia-ocsp.ts";
 import { verifyGpuRims } from "./nvidia-rim.ts";
@@ -16,6 +17,13 @@ export interface ClientOptions {
   enclave: PublicKey;
   /** Session PDA to bill against. Without it, receipts use the all-zero session. */
   session?: PublicKey;
+  /**
+   * A prepaid credit grant (from `buyCredits`) to bill requests against instead of
+   * a session. Its id becomes the receipts' session. Pass the operator as `creditIssuer`
+   * to check the grant's signature as well.
+   */
+  credit?: string;
+  creditIssuer?: string;
   /** Override the onchain endpoint (e.g. for local port-forwarding). */
   endpoint?: string;
   /** Accept stub attestation and plain-HTTP gateways (local development only). */
@@ -58,9 +66,18 @@ export class AiCloudClient {
   private send?: FetchFn;
 
   private session?: PublicKey;
+  private credit?: CreditGrant;
 
   constructor(private readonly opts: ClientOptions) {
     this.session = opts.session;
+    if (opts.credit) this.useCredit(opts.credit, opts.creditIssuer);
+  }
+
+  /** Bill later requests against a prepaid credit grant instead of a session. */
+  useCredit(header: string, issuer?: string): void {
+    this.credit = parseCredit(header, issuer);
+    this.session = undefined;
+    this.lastReceipt = undefined;
   }
 
   /**
@@ -69,6 +86,7 @@ export class AiCloudClient {
    */
   useSession(session: PublicKey): void {
     this.session = session;
+    this.credit = undefined;
   }
 
   get attestedEnclave(): OnchainEnclave | undefined {
@@ -126,6 +144,9 @@ export class AiCloudClient {
       this.send = this.opts.fetch ?? globalThis.fetch;
     }
 
+    if (this.credit && this.credit.enclave !== enclave.signer) {
+      throw new CreditError("the credit grant is for another enclave");
+    }
     this.enclave = enclave;
     this.endpoint = endpoint;
     return report;
@@ -144,7 +165,10 @@ export class AiCloudClient {
     const bodyText = JSON.stringify({ model: this.enclave.model, messages, ...params });
     const body = utf8ToBytes(bodyText); // exactly the bytes the receipt's request_hash covers
     const headers: Record<string, string> = { "content-type": "application/json" };
-    if (this.session) headers[SESSION_HEADER] = this.session.toBase58();
+    if (this.credit) {
+      if (this.credit.enclave !== this.enclave.signer) throw new CreditError("the credit grant is for another enclave");
+      headers[CREDIT_HEADER] = this.credit.header;
+    } else if (this.session) headers[SESSION_HEADER] = this.session.toBase58();
 
     const res = await this.send(`${this.endpoint}/v1/chat/completions`, {
       method: "POST",
@@ -165,7 +189,7 @@ export class AiCloudClient {
 
   /** Charges must follow the onchain price, and cumulative spend may only rise by `cost`. */
   private checkBilling(r: Receipt) {
-    const expectedSession = this.session?.toBase58() ?? NO_SESSION;
+    const expectedSession = this.credit?.credit ?? this.session?.toBase58() ?? NO_SESSION;
     if (r.session !== expectedSession) throw new ReceiptError("receipt is for a different session");
 
     const tokens = r.prompt_tokens + r.completion_tokens;
