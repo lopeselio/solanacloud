@@ -6,7 +6,7 @@ import type { Attested } from "@/lib/types";
 
 type State = { kind: "idle" } | { kind: "loading" } | { kind: "done"; result: Attested } | { kind: "error"; message: string };
 
-const SKELETON_ROWS = 6;
+const SKELETON_ROWS = 7;
 
 export function VerifyPanel() {
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -50,7 +50,7 @@ export function VerifyPanel() {
         {state.kind === "idle" && (
           <p className="text-muted">
             Sends a fresh random nonce to the enclave and checks its hardware evidence all the way to AMD&apos;s root
-            key. Takes about a second.
+            key, then checks that Solana lists its key under an approved measurement. Takes a second or two.
           </p>
         )}
 

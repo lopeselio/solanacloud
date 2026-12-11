@@ -4,6 +4,7 @@ import type { TLSSocket } from "node:tls";
 import bs58 from "bs58";
 import { Agent, buildConnector, fetch } from "undici";
 import { verifyAzureSnp } from "@sdk/azure-snp.ts";
+import { CLUSTER, findListedEnclave } from "./chain";
 import type { Attested, ChatResult, Step } from "./types";
 
 export type { Attested, ChatResult };
@@ -125,6 +126,20 @@ export async function attest(): Promise<Attested> {
   }
   pass("tls", "TLS terminates inside the enclave", `attested key ${r.tls_spki_sha256.slice(0, 16)}…`);
 
+  const onchainLabel = `Listed and approved on Solana ${CLUSTER}`;
+  let listed;
+  try {
+    listed = await findListedEnclave(r.signer, v.measurement);
+  } catch (e) {
+    return fail("onchain", onchainLabel, `could not read the chain: ${(e as Error).message}`);
+  }
+  if (!listed) return fail("onchain", onchainLabel, "no active enclave is registered with this signer key");
+  if (!listed.measurementMatches) {
+    return fail("onchain", onchainLabel, "the registered measurement differs from the attested one");
+  }
+  if (!listed.measurementApproved) return fail("onchain", onchainLabel, "the measurement is not approved (or was revoked)");
+  pass("onchain", onchainLabel, `enclave ${listed.enclave.slice(0, 8)}…: same signer, approved measurement`);
+
   return done({
     ok: true,
     measurement: v.measurement,
@@ -132,6 +147,7 @@ export async function attest(): Promise<Attested> {
     signer: r.signer,
     tlsKey: r.tls_spki_sha256,
     gpus: v.gpus.map((g) => ({ measurement: g.measurement, driver: g.driverVersion, vbios: g.vbiosVersion })),
+    enclave: listed.enclave,
   });
 }
 
