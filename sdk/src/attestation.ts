@@ -1,4 +1,4 @@
-import { verifyAzureSnp } from "./azure-snp.ts";
+import { verifyAzureSnp, type VerifiedAzureSnp } from "./azure-snp.ts";
 import { b58, hexToBytes, reportDataFor, utf8ToBytes, verifyEd25519 } from "./crypto.ts";
 import type { AttestationReport, ExpectedEnclave } from "./types.ts";
 
@@ -15,14 +15,15 @@ export interface VerifyOptions {
  * Checks that a report is (1) fresh for `nonce`, (2) binds the signer and TLS
  * keys, (3) carries a valid quote, and (4) matches what the chain says this
  * enclave should be running. The caller must still check that the TLS
- * connection actually used the attested key (see transport.ts).
+ * connection actually used the attested key (see transport.ts). Returns the
+ * verified hardware evidence (undefined for the stub TEE).
  */
 export function verifyAttestation(
   report: AttestationReport,
   nonce: Uint8Array,
   expected: ExpectedEnclave,
   opts: VerifyOptions = {},
-): void {
+): VerifiedAzureSnp | undefined {
   const signer = b58.decode(report.signer);
 
   if (report.nonce !== Buffer.from(nonce).toString("hex")) {
@@ -67,7 +68,7 @@ export function verifyAttestation(
       if (verified.measurement !== report.measurement) {
         throw new AttestationError("claimed measurement does not match hardware evidence");
       }
-      return;
+      return verified;
     }
     case "tdx":
       // Phase 2: verify the Intel DCAP quote chain + NVIDIA GPU evidence, check that

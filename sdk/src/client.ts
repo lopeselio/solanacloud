@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { PublicKey } from "@solana/web3.js";
-import { verifyAttestation } from "./attestation.ts";
+import { AttestationError, verifyAttestation } from "./attestation.ts";
 import { utf8ToBytes } from "./crypto.ts";
+import { verifyGpuRims } from "./nvidia-rim.ts";
 import type { AiCloudProgram, OnchainEnclave } from "./program.ts";
 import { NO_SESSION, ReceiptError, verifyReceipt } from "./receipt.ts";
 import { PinnedTransport, TlsPinError } from "./transport.ts";
@@ -20,7 +21,15 @@ export interface ClientOptions {
   allowStub?: boolean;
   /** Custom fetch for plain-HTTP gateways (tests). HTTPS always uses the pinned transport. */
   fetch?: typeof fetch;
+  /**
+   * Check each attested GPU against NVIDIA's signed reference values (RIMs),
+   * fetched from NVIDIA's RIM service. Defaults to true.
+   */
+  checkGpuRims?: boolean;
 }
+
+/** RIMs are immutable per ID, so one cache serves every client in the process. */
+const rimCache = new Map<string, string>();
 
 /** The subset of fetch the client uses; satisfied by both global fetch and undici. */
 interface MinimalResponse {
@@ -90,7 +99,16 @@ export class AiCloudClient {
       await observe?.close();
     }
 
-    verifyAttestation(report, nonce, enclave, { allowStub: this.opts.allowStub });
+    const hw = verifyAttestation(report, nonce, enclave, { allowStub: this.opts.allowStub });
+    if (this.opts.checkGpuRims !== false) {
+      for (const gpu of hw?.gpus ?? []) {
+        try {
+          await verifyGpuRims(gpu, { cache: rimCache });
+        } catch (e) {
+          throw new AttestationError(`GPU failed NVIDIA reference values: ${(e as Error).message}`);
+        }
+      }
+    }
 
     if (observe) {
       if (!observe.observed || observe.observed !== report.tls_spki_sha256) {
