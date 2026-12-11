@@ -92,5 +92,12 @@ describe("azure-snp (real hardware evidence)", () => {
       /does not match hardware evidence/,
     );
   });
-});
 
+  it("rejects GPU evidence that attests to a different nonce", () => {
+    const gpu = JSON.parse(readFileSync(new URL("./fixtures/nvidia-h100-sample.json", import.meta.url), "utf8"));
+    const r = clone();
+    r.evidence!.gpus = [{ attestation_report: gpu.attestation_report, cert_chain: gpu.cert_chain }];
+    assert.throws(() => verifyAzureSnp(r.evidence!, r.report_data), /nonce/);
+    assert.throws(() => verifyAttestation(r, nonce, expected), /rejected/);
+  });
+});
