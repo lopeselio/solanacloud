@@ -13,6 +13,12 @@ pub struct SettleUsage<'info> {
         has_one = operator @ AiCloudError::Unauthorized,
     )]
     pub session: Account<'info, Session>,
+    #[account(
+        mut,
+        seeds = [PROVIDER_SEED, operator.key().as_ref()],
+        bump = provider.bump,
+    )]
+    pub provider: Account<'info, Provider>,
     /// CHECK: address-constrained to the instructions sysvar.
     #[account(address = solana_sdk_ids::sysvar::instructions::ID)]
     pub instructions: UncheckedAccount<'info>,
@@ -48,6 +54,11 @@ pub fn settle(ctx: Context<SettleUsage>) -> Result<()> {
             .checked_add(delta)
             .ok_or(AiCloudError::Overflow)?;
         s.spent = cumulative_spent;
+
+        let p = &mut ctx.accounts.provider;
+        p.settlements = p.settlements.checked_add(1).ok_or(AiCloudError::Overflow)?;
+        p.lamports_earned = p.lamports_earned.checked_add(delta).ok_or(AiCloudError::Overflow)?;
+        p.last_settled_at = Clock::get()?.unix_timestamp;
     }
 
     emit!(UsageSettled { session: s.key(), cumulative_spent, delta });

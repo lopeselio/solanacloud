@@ -16,6 +16,12 @@ pub struct OpenSession<'info> {
     )]
     pub measurement: Account<'info, Measurement>,
     #[account(
+        mut,
+        seeds = [PROVIDER_SEED, enclave.operator.as_ref()],
+        bump = provider.bump,
+    )]
+    pub provider: Account<'info, Provider>,
+    #[account(
         init,
         payer = user,
         space = 8 + Session::INIT_SPACE,
@@ -53,6 +59,9 @@ pub fn open(ctx: Context<OpenSession>, amount: u64, duration_secs: i64) -> Resul
     s.spent = 0;
     s.expires_at = expires_at;
     s.bump = ctx.bumps.session;
+
+    let p = &mut ctx.accounts.provider;
+    p.sessions_opened = p.sessions_opened.checked_add(1).ok_or(AiCloudError::Overflow)?;
 
     emit!(SessionFunded { session: s.key(), deposited: amount, expires_at });
     Ok(())
