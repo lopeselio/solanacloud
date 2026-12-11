@@ -46,7 +46,19 @@ export class AiCloudClient {
   private transport?: PinnedTransport;
   private send?: FetchFn;
 
-  constructor(private readonly opts: ClientOptions) {}
+  private session?: PublicKey;
+
+  constructor(private readonly opts: ClientOptions) {
+    this.session = opts.session;
+  }
+
+  /**
+   * Bill later requests against `session` (a session PDA for this enclave).
+   * Lets you route first, then open a session with the enclave you picked.
+   */
+  useSession(session: PublicKey): void {
+    this.session = session;
+  }
 
   get attestedEnclave(): OnchainEnclave | undefined {
     return this.enclave;
@@ -109,7 +121,7 @@ export class AiCloudClient {
     const bodyText = JSON.stringify({ model: this.enclave.model, messages, ...params });
     const body = utf8ToBytes(bodyText); // exactly the bytes the receipt's request_hash covers
     const headers: Record<string, string> = { "content-type": "application/json" };
-    if (this.opts.session) headers[SESSION_HEADER] = this.opts.session.toBase58();
+    if (this.session) headers[SESSION_HEADER] = this.session.toBase58();
 
     const res = await this.send(`${this.endpoint}/v1/chat/completions`, {
       method: "POST",
@@ -130,7 +142,7 @@ export class AiCloudClient {
 
   /** Charges must follow the onchain price, and cumulative spend may only rise by `cost`. */
   private checkBilling(r: Receipt) {
-    const expectedSession = this.opts.session?.toBase58() ?? NO_SESSION;
+    const expectedSession = this.session?.toBase58() ?? NO_SESSION;
     if (r.session !== expectedSession) throw new ReceiptError("receipt is for a different session");
 
     const tokens = r.prompt_tokens + r.completion_tokens;
