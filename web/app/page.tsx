@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { ArrowRight, Cpu, FileCheck2, KeyRound, Landmark } from "lucide-react";
 import { ChatPanel } from "@/components/chat-panel";
+import { Marketplace, MarketplaceSkeleton } from "@/components/marketplace";
 import { VerifyPanel } from "@/components/verify-panel";
 
 const REPO = "https://github.com/lopeselio/solanacloud";
@@ -31,6 +33,7 @@ const ROADMAP = [
   { label: "Onchain registry, escrow and receipt verification", done: true },
   { label: "AMD SEV-SNP attestation verified to AMD's root", done: true },
   { label: "Attested TLS and a measured, reproducible image", done: true },
+  { label: "Marketplace: providers, onchain reputation, attested routing (devnet)", done: true },
   { label: "NVIDIA H100 attestation and vLLM serving", done: false },
   { label: "Private routing and agent state on MagicBlock rollups", done: false },
   { label: "Private payments", done: false },
@@ -49,6 +52,9 @@ export default function Home() {
         <nav aria-label="Primary" className="flex items-center gap-1 text-sm">
           <a href="#verify" className={`px-3 py-2 text-muted hover:text-foreground ${link}`}>
             Verify
+          </a>
+          <a href="#marketplace" className={`px-3 py-2 text-muted hover:text-foreground ${link}`}>
+            Marketplace
           </a>
           <a href="#how" className={`hidden px-3 py-2 text-muted hover:text-foreground sm:inline ${link}`}>
             How it works
@@ -110,6 +116,24 @@ export default function Home() {
           <div className="mt-8">
             <ChatPanel />
           </div>
+        </section>
+
+        <section id="marketplace" className="scroll-mt-8 py-16">
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Marketplace</h2>
+          <p className="mt-3 max-w-2xl text-muted">
+            Providers list enclaves onchain. Only the program can raise a provider&apos;s reputation, and only when it
+            verifies an enclave-signed receipt. Clients rank listings, then route to the first one that passes
+            attestation. A listing that can&apos;t prove its hardware is skipped, however cheap it is.
+          </p>
+          <div className="mt-8">
+            <Suspense fallback={<MarketplaceSkeleton />}>
+              <Marketplace />
+            </Suspense>
+          </div>
+          <p className="mt-4 text-sm text-muted">
+            Reputation counts verified payments, not quality. A provider can still pay itself to inflate it, at the
+            cost of fees.
+          </p>
         </section>
 
         <section id="how" className="scroll-mt-8 py-16">
