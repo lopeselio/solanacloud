@@ -1,6 +1,11 @@
 use anchor_lang::prelude::*;
 
-use crate::{errors::AiCloudError, events::UsageSettled, receipt::load_verified_receipt, state::*};
+use crate::{
+    errors::AiCloudError,
+    events::{UsageRecorded, UsageSettled},
+    receipt::load_verified_receipt,
+    state::*,
+};
 
 #[derive(Accounts)]
 pub struct SettleUsage<'info> {
@@ -32,35 +37,66 @@ pub struct SettleUsage<'info> {
 /// than a double charge.
 pub fn settle(ctx: Context<SettleUsage>) -> Result<()> {
     let receipt = load_verified_receipt(&ctx.accounts.instructions.to_account_info())?;
-    let s = &mut ctx.accounts.session;
-
-    require_keys_eq!(receipt.signer, s.signer, AiCloudError::ReceiptSignerMismatch);
-    require_keys_eq!(receipt.session, s.key(), AiCloudError::ReceiptSessionMismatch);
-
-    let cumulative_spent = receipt.cumulative_cost;
-    require!(cumulative_spent >= s.spent, AiCloudError::SpendNotMonotonic);
-    require!(cumulative_spent <= s.deposited, AiCloudError::ExceedsDeposit);
-
-    let delta = cumulative_spent - s.spent;
-    if delta > 0 {
-        let session_info = s.to_account_info();
-        let operator_info = ctx.accounts.operator.to_account_info();
-        **session_info.try_borrow_mut_lamports()? = session_info
-            .lamports()
-            .checked_sub(delta)
-            .ok_or(AiCloudError::Overflow)?;
-        **operator_info.try_borrow_mut_lamports()? = operator_info
-            .lamports()
-            .checked_add(delta)
-            .ok_or(AiCloudError::Overflow)?;
-        s.spent = cumulative_spent;
-
-        let p = &mut ctx.accounts.provider;
-        p.settlements = p.settlements.checked_add(1).ok_or(AiCloudError::Overflow)?;
-        p.lamports_earned = p.lamports_earned.checked_add(delta).ok_or(AiCloudError::Overflow)?;
-        p.last_settled_at = Clock::get()?.unix_timestamp;
-    }
-
-    emit!(UsageSettled { session: s.key(), cumulative_spent, delta });
+    let key = ctx.accounts.session.key();
+    let cumulative_spent = ctx.accounts.session.apply_receipt(key, &receipt)?;
+    let delta = pay_operator(
+        &mut ctx.accounts.session,
+        &ctx.accounts.operator.to_account_info(),
+        &mut ctx.accounts.provider,
+    )?;
+    emit!(UsageSettled { session: key, cumulative_spent, delta });
     Ok(())
+}
+
+#[derive(Accounts)]
+pub struct RecordUsage<'info> {
+    /// Not writable: inside an ephemeral rollup every writable account must be
+    /// delegated, and the operator's wallet is not.
+    pub operator: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [SESSION_SEED, session.user.as_ref(), session.enclave.as_ref()],
+        bump = session.bump,
+        has_one = operator @ AiCloudError::Unauthorized,
+    )]
+    pub session: Account<'info, Session>,
+    /// CHECK: address-constrained to the instructions sysvar.
+    #[account(address = solana_sdk_ids::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
+}
+
+/// Records a receipt's cumulative cost without moving lamports. This is the
+/// per-request path inside a private ephemeral rollup, where the session is
+/// delegated and only it may be written; `close_session` pays the net amount
+/// on the base layer. Same receipt checks as `settle_usage`.
+pub fn record(ctx: Context<RecordUsage>) -> Result<()> {
+    let receipt = load_verified_receipt(&ctx.accounts.instructions.to_account_info())?;
+    let key = ctx.accounts.session.key();
+    let cumulative_spent = ctx.accounts.session.apply_receipt(key, &receipt)?;
+    emit!(UsageRecorded { session: key, cumulative_spent });
+    Ok(())
+}
+
+/// Moves `session.unpaid()` lamports from the session to the operator and
+/// credits the provider's reputation. Returns the amount paid.
+pub(crate) fn pay_operator<'info>(
+    session: &mut Account<'info, Session>,
+    operator: &AccountInfo<'info>,
+    provider: &mut Account<'info, Provider>,
+) -> Result<u64> {
+    let delta = session.unpaid();
+    if delta == 0 {
+        return Ok(0);
+    }
+    let session_info = session.to_account_info();
+    **session_info.try_borrow_mut_lamports()? =
+        session_info.lamports().checked_sub(delta).ok_or(AiCloudError::Overflow)?;
+    **operator.try_borrow_mut_lamports()? =
+        operator.lamports().checked_add(delta).ok_or(AiCloudError::Overflow)?;
+    session.paid = session.spent;
+
+    provider.settlements = provider.settlements.checked_add(1).ok_or(AiCloudError::Overflow)?;
+    provider.lamports_earned = provider.lamports_earned.checked_add(delta).ok_or(AiCloudError::Overflow)?;
+    provider.last_settled_at = Clock::get()?.unix_timestamp;
+    Ok(delta)
 }

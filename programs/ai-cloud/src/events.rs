@@ -32,6 +32,20 @@ pub struct UsageSettled {
 pub struct SessionClosed {
     pub session: Pubkey,
     pub refunded: u64,
+    /// Recorded spend paid to the operator by the close itself (net settlement).
+    pub paid_at_close: u64,
+}
+
+#[event]
+pub struct UsageRecorded {
+    pub session: Pubkey,
+    pub cumulative_spent: u64,
+}
+
+#[event]
+pub struct SessionDelegated {
+    pub session: Pubkey,
+    pub validator: Option<Pubkey>,
 }
 
 #[event]

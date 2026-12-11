@@ -57,6 +57,7 @@ pub fn open(ctx: Context<OpenSession>, amount: u64, duration_secs: i64) -> Resul
     s.signer = ctx.accounts.enclave.signer;
     s.deposited = amount;
     s.spent = 0;
+    s.paid = 0;
     s.expires_at = expires_at;
     s.bump = ctx.bumps.session;
 

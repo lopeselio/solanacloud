@@ -90,7 +90,35 @@ pub struct Session {
     /// against receipts signed by this key.
     pub signer: Pubkey,
     pub deposited: u64,
+    /// Cumulative cost proven by enclave-signed receipts.
     pub spent: u64,
+    /// Lamports already transferred to the operator. `paid <= spent <= deposited`.
+    /// Inside a private rollup `spent` grows while `paid` stays put; the
+    /// difference is paid out on the base layer when the session is closed.
+    pub paid: u64,
     pub expires_at: i64,
     pub bump: u8,
 }
+
+impl Session {
+    /// Applies a verified receipt: checks it is for this session and signer and
+    /// advances `spent`. Replaying an older receipt is a no-op.
+    pub fn apply_receipt(&mut self, session_key: Pubkey, receipt: &crate::receipt::VerifiedReceipt) -> Result<u64> {
+        use crate::errors::AiCloudError;
+        require_keys_eq!(receipt.signer, self.signer, AiCloudError::ReceiptSignerMismatch);
+        require_keys_eq!(receipt.session, session_key, AiCloudError::ReceiptSessionMismatch);
+        let cumulative = receipt.cumulative_cost;
+        require!(cumulative >= self.spent, AiCloudError::SpendNotMonotonic);
+        require!(cumulative <= self.deposited, AiCloudError::ExceedsDeposit);
+        self.spent = cumulative;
+        Ok(cumulative)
+    }
+
+    /// Lamports owed to the operator that have not been transferred yet.
+    pub fn unpaid(&self) -> u64 {
+        self.spent.saturating_sub(self.paid)
+    }
+}
+
+/// Members of a private session's ephemeral permission: the user and the operator.
+pub const SESSION_PERMISSION_MEMBERS: usize = 2;
