@@ -3,6 +3,12 @@
 #
 #   sudo image/build.sh <server-src-dir> [out-dir]
 #   DEBUG_SSH_PUBKEY="ssh-ed25519 ..." sudo -E image/build.sh ...   # debug variant
+#   GPU=nvidia sudo -E image/build.sh ...                           # H100 variant
+#
+# The GPU variant adds NVIDIA's open driver (Canonical-signed modules for the
+# Azure kernel), vLLM in its own venv and the model weights. Everything sits
+# on the verity root, so the measurement also pins the driver, vLLM and the
+# exact weights.
 #
 # Runs on Ubuntu 24.04 (x86_64). Produces <out>/disk.vhd, a Gen2 fixed VHD:
 #
@@ -31,6 +37,15 @@ VERITY_PARTUUID=6a1c10d0-0000-4000-8000-000000000003
 VERITY_SALT=00000000000000000000000000000000000000000000000000000000a1c10d00
 VERITY_UUID=6a1c10d0-0000-4000-8000-0000000000aa
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1767225600}  # 2026-01-01
+
+GPU=${GPU:-none}
+NVIDIA_DRIVER=595
+VLLM_VERSION=0.33.0
+PYPI_SNAPSHOT=2026-11-20T00:00:00Z  # uv resolves vLLM's dependencies as of this date
+MODEL_REPO=Qwen/Qwen3-4B-Instruct-2507
+MODEL_REVISION=cdbee75f17c01a7cc42f958dc650907174af0554
+MODEL_NAME=qwen3-4b-instruct
+[[ $GPU == none || $GPU == nvidia ]] || { echo "GPU must be none or nvidia" >&2; exit 1; }
 
 log() { printf '\n==> %s\n' "$*"; }
 
@@ -71,6 +86,7 @@ cat > "$ROOTFS/etc/dracut.conf.d/90-ai-cloud.conf" <<'EOF'
 hostonly="no"
 add_dracutmodules+=" systemd systemd-veritysetup dm "
 add_drivers+=" squashfs dm-verity hv_vmbus hv_storvsc hv_netvsc sd_mod "
+omit_drivers+=" nvidia nvidia_uvm nvidia_drm nvidia_modeset nvidia_peermem "
 EOF
 
 log "packages"
@@ -83,18 +99,40 @@ in_root apt-get -qq install -y --no-install-recommends \
 [[ -d $ROOTFS/usr/lib/dracut/modules.d ]] && ls "$ROOTFS/usr/lib/dracut/modules.d" | grep -q veritysetup \
   || { echo "dracut has no systemd-veritysetup module" >&2; exit 1; }
 
+if [[ $GPU == nvidia ]]; then
+  log "NVIDIA $NVIDIA_DRIVER open driver (signed modules for linux-azure)"
+  in_root apt-get -qq install -y --no-install-recommends \
+    "linux-modules-nvidia-$NVIDIA_DRIVER-server-open-azure" \
+    "nvidia-utils-$NVIDIA_DRIVER-server" "nvidia-compute-utils-$NVIDIA_DRIVER-server" \
+    "libnvidia-compute-$NVIDIA_DRIVER-server" \
+    gcc libc6-dev >/dev/null   # Triton compiles a small C launcher at runtime
+  ls "$ROOTFS"/lib/modules/*-azure/kernel/nvidia-*/nvidia.ko* >/dev/null \
+    || { echo "no prebuilt nvidia.ko for the azure kernel" >&2; exit 1; }
+fi
+
 log "gateway"
 rsync -a --delete --exclude .venv --exclude .keys --exclude __pycache__ --exclude .pytest_cache \
   --exclude tests "$SERVER_SRC/" "$ROOTFS/opt/ai-cloud-server/"
 in_root sh -c 'curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh >/dev/null'
-in_root sh -c 'cd /opt/ai-cloud-server && UV_PYTHON_INSTALL_DIR=/opt/uv-python \
-  UV_CACHE_DIR=/tmp/uv-cache /usr/local/bin/uv sync --frozen --no-dev -q'
+EXTRAS=$([[ $GPU == nvidia ]] && echo "--extra gpu" || true)
+in_root sh -c "cd /opt/ai-cloud-server && UV_PYTHON_INSTALL_DIR=/opt/uv-python \
+  UV_CACHE_DIR=/tmp/uv-cache /usr/local/bin/uv sync --frozen --no-dev -q $EXTRAS"
+if [[ $GPU == nvidia ]]; then
+  log "vLLM $VLLM_VERSION + $MODEL_REPO@$MODEL_REVISION"
+  in_root sh -c "export UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_CACHE_DIR=/tmp/uv-cache
+    /usr/local/bin/uv venv -q --python 3.12 /opt/vllm
+    /usr/local/bin/uv pip install -q --python /opt/vllm/bin/python \
+      --exclude-newer $PYPI_SNAPSHOT vllm==$VLLM_VERSION
+    /opt/vllm/bin/hf download $MODEL_REPO --revision $MODEL_REVISION \
+      --local-dir /opt/models/$MODEL_NAME >/dev/null"
+  rm -rf "$ROOTFS/opt/models/$MODEL_NAME/.cache"   # download metadata with timestamps
+fi
 rm -f "$ROOTFS/usr/local/bin/uv" "$ROOTFS/usr/local/bin/uvx"
 rm -rf "$ROOTFS/tmp/uv-cache"
 # Reproducibility: bytecode embeds timestamps (the root is read-only and
 # PYTHONDONTWRITEBYTECODE=1, so none is needed), and uv records an install time.
 find "$ROOTFS/opt" -name __pycache__ -prune -exec rm -rf {} +
-for d in "$ROOTFS"/opt/ai-cloud-server/.venv/lib/python3*/site-packages/*.dist-info; do
+for d in "$ROOTFS"/opt/{ai-cloud-server/.venv,vllm}/lib/python3*/site-packages/*.dist-info; do
   [[ -f $d/uv_cache.json ]] || continue
   rm -f "$d/uv_cache.json" && sed -i '/uv_cache.json/d' "$d/RECORD"
 done
@@ -112,6 +150,21 @@ ln -sf /run/systemd/resolve/stub-resolv.conf "$ROOTFS/etc/resolv.conf"
 in_root systemctl enable -q systemd-networkd systemd-resolved ai-cloud-gateway azure-report-ready
 in_root passwd -l root >/dev/null
 
+if [[ $GPU == nvidia ]]; then
+  log "GPU services"
+  sub() { sed -e "s/@MODEL_NAME@/$MODEL_NAME/g" -e "s/@MODEL_DIR@/$MODEL_NAME/g" "$1"; }
+  [[ -f $ROOTFS/lib/systemd/system/nvidia-persistenced.service ]] \
+    || { echo "nvidia-persistenced.service missing" >&2; exit 1; }
+  mkdir -p "$ROOTFS/etc/systemd/system/nvidia-persistenced.service.d" \
+           "$ROOTFS/etc/systemd/system/ai-cloud-gateway.service.d"
+  install -m 644 "$HERE/files/gpu/nvidia-persistenced-cc.conf" \
+    "$ROOTFS/etc/systemd/system/nvidia-persistenced.service.d/cc.conf"
+  install -m 644 "$HERE/files/gpu/gpu-cc-ready.service" "$ROOTFS/etc/systemd/system/"
+  sub "$HERE/files/gpu/vllm.service" > "$ROOTFS/etc/systemd/system/vllm.service"
+  sub "$HERE/files/gpu/gateway-gpu.conf" > "$ROOTFS/etc/systemd/system/ai-cloud-gateway.service.d/gpu.conf"
+  in_root systemctl enable -q nvidia-persistenced gpu-cc-ready vllm
+fi
+
 if [[ -n ${DEBUG_SSH_PUBKEY:-} ]]; then
   log "DEBUG variant: openssh + debug user (different measurement)"
   in_root apt-get -qq install -y --no-install-recommends openssh-server sudo >/dev/null
@@ -126,6 +179,7 @@ if [[ -n ${DEBUG_SSH_PUBKEY:-} ]]; then
 else
   echo production > "$OUT/VARIANT"
 fi
+[[ $GPU == nvidia ]] && sed -i 's/$/-gpu/' "$OUT/VARIANT"
 
 KVER=$(basename "$(ls -1 "$ROOTFS"/boot/vmlinuz-*-azure | sort -V | tail -1)" | sed 's/^vmlinuz-//')
 log "initrd for $KVER"
@@ -187,6 +241,10 @@ cat > "$OUT/manifest.json" <<EOF
 {
   "variant": "$(cat "$OUT/VARIANT")",
   "kernel": "$KVER",
+  "gpu": "$GPU",
+  "nvidia_driver": "$([[ $GPU == nvidia ]] && echo $NVIDIA_DRIVER)",
+  "vllm": "$([[ $GPU == nvidia ]] && echo $VLLM_VERSION)",
+  "model": "$([[ $GPU == nvidia ]] && echo $MODEL_REPO@$MODEL_REVISION)",
   "verity_roothash": "$ROOTHASH",
   "sha256": {
     "vmlinuz": "$(sha256sum "$OUT/vmlinuz" | cut -d' ' -f1)",
