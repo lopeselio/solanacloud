@@ -10,7 +10,7 @@ An experiment: a private AI inference cloud on Solana, at [solanacloud.dev](http
 
 > **Try it:** [solanacloud.dev](https://solanacloud.dev) verifies the production enclave live. To verify it yourself, without trusting the website: `cd sdk && pnpm i && pnpm attest api.solanacloud.dev`.
 
-> Status: **Phase 3.** Private sessions on MagicBlock run on devnet, and H100 support is built and awaiting its first boot. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. With the measured image (`image/`), the gateway code itself is part of the attested measurement. This is still an experiment and not production-safe (see docs/architecture.md).
+> Status: **Phase 4.** Private sessions and unlinkable funding on MagicBlock run on devnet, and H100 support is built and awaiting its first boot. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. With the measured image (`image/`), the gateway code itself is part of the attested measurement. This is still an experiment and not production-safe (see docs/architecture.md).
 
 ## Layout
 
@@ -60,6 +60,12 @@ To run a private session through MagicBlock's devnet TEE rollup (delegate, recor
 
 ```bash
 pnpm -C sdk private-demo
+```
+
+To fund that session from a fresh wallet that no Solana transaction ties to yours (private transfer in, private session, private refund out, then a linkability check):
+
+```bash
+pnpm -C sdk unlinkable-demo
 ```
 
 Devnet only accepts **sBPFv3** programs. Build them with Agave 4.4 or later: `cargo build-sbf --manifest-path programs/ai-cloud/Cargo.toml --arch v3` (or `pnpm build:v3`). `anchor build` still produces v0, which is fine for local tests on older validators.
