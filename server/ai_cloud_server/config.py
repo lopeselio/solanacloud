@@ -14,6 +14,7 @@ class Settings:
     gpu_attestation: str
     stub_image_id: str
     enclave_key_path: str | None
+    credit_issuers: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -26,4 +27,5 @@ class Settings:
             gpu_attestation=os.getenv("GPU_ATTESTATION", "none"),
             stub_image_id=os.getenv("STUB_IMAGE_ID", "ai-cloud-server:v0.1.0"),
             enclave_key_path=os.getenv("ENCLAVE_KEY_PATH") or None,
+            credit_issuers=os.getenv("CREDIT_ISSUERS", ""),
         )

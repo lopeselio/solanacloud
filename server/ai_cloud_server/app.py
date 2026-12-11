@@ -9,7 +9,10 @@ Endpoints:
     GET  /v1/sessions/{session}       latest signed receipt (what the operator settles with)
 
 Send the onchain Session PDA (base58) in the `X-AI-Cloud-Session` header so
-that receipts accumulate per session and can be settled onchain.
+that receipts accumulate per session and can be settled onchain. Or send a
+prepaid credit grant in `X-AI-Cloud-Credit` (see credits.py): receipts then
+accumulate under the credit id, and a request is refused with 402 once the
+credit is used up or expired.
 """
 from __future__ import annotations
 
@@ -21,10 +24,12 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from .attestation import make_provider
 from .backends import make_backend
 from .config import Settings
+from .credits import InvalidCredit, parse_issuers, verify_grant
 from .keys import EnclaveKey
 from .receipts import InvalidSession, Ledger, session_bytes
 
 SESSION_HEADER = "x-ai-cloud-session"
+CREDIT_HEADER = "x-ai-cloud-credit"
 MAX_NONCE_BYTES = 64
 
 
@@ -36,6 +41,7 @@ def create_app(settings: Settings | None = None, tls_spki_sha256: bytes | None =
         attestation.tls_spki_sha256 = tls_spki_sha256
     backend = make_backend(settings.backend, settings.model, settings.vllm_url)
     ledger = Ledger(key, settings.price_per_1k_tokens)
+    issuers = parse_issuers(settings.credit_issuers)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -73,6 +79,20 @@ def create_app(settings: Settings | None = None, tls_spki_sha256: bytes | None =
                 session_bytes(session)
             except InvalidSession as e:
                 raise HTTPException(400, str(e))
+        credit = request.headers.get(CREDIT_HEADER)
+        if credit:
+            if not issuers:
+                raise HTTPException(400, "this gateway accepts no credit grants")
+            try:
+                grant = verify_grant(credit, issuers, key.public_bytes)
+            except InvalidCredit as e:
+                raise HTTPException(402, str(e))
+            if session and session != grant.credit:
+                raise HTTPException(400, "session header does not match the credit")
+            session = grant.credit
+            # In-flight requests can overshoot by their own cost; the check is per request.
+            if ledger.spent(session) >= grant.lamports:
+                raise HTTPException(402, "credit used up")
         try:
             body = json.loads(raw)
         except json.JSONDecodeError:

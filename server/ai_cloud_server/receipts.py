@@ -122,6 +122,11 @@ class Ledger:
             self._latest[session] = r
         return r
 
+    def spent(self, session: str) -> int:
+        with self._lock:
+            prev = self._latest.get(session)
+            return prev.cumulative_cost if prev else 0
+
     def latest(self, session: str) -> Receipt | None:
         with self._lock:
             return self._latest.get(session)
