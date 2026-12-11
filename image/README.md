@@ -31,6 +31,14 @@ sudo image/build.sh server /var/tmp/img                                       # 
 DEBUG_SSH_PUBKEY="$(cat key.pub)" sudo -E image/build.sh server /var/tmp/img-dbg   # debug: adds SSH + sudo user
 ```
 
+GPU variant for NCCadsH100v5 (H100 in confidential-computing mode):
+
+```bash
+GPU=nvidia sudo -E image/build.sh server /var/tmp/img-gpu
+```
+
+It adds NVIDIA's open driver (Canonical-signed modules for the Azure kernel), vLLM (pinned, dependencies resolved as of a fixed date) and the model weights at a pinned Hugging Face revision. All of them sit on the verity root, so the measurement pins the driver, the inference engine and the exact weights. Boot order: `nvidia-persistenced` → `gpu-cc-ready` (refuses unless CC mode is on and devtools mode is off) → `vllm` (127.0.0.1:8001) → gateway (`BACKEND=vllm`, `GPU_ATTESTATION=nvidia`).
+
 `manifest.json` lists the kernel, the verity root hash and the SHA-256 of each component.
 
 **Reproducibility:** two independent builds from the same inputs gave identical kernel, initrd, grub.cfg and root squashfs (verity root hash `e8f84911…`). The script strips Python bytecode and uv install timestamps, links the dbus machine-id, runs dracut in `--reproducible` mode and uses `SOURCE_DATE_EPOCH`. Still missing: apt is not pinned to a snapshot (`snapshot.ubuntu.com`), and uv/Python downloads are not pinned by hash. Builds on different days can therefore differ.
