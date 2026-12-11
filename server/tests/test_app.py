@@ -22,6 +22,7 @@ SETTINGS = Settings(
     model="test-model",
     price_per_1k_tokens=10_000,
     attestation="stub",
+    gpu_attestation="none",
     stub_image_id="ai-cloud-server:v0.1.0",
     enclave_key_path=None,
 )

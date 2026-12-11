@@ -31,7 +31,7 @@ MAX_NONCE_BYTES = 64
 def create_app(settings: Settings | None = None, tls_spki_sha256: bytes | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     key = EnclaveKey.load_or_generate(settings.enclave_key_path)
-    attestation = make_provider(settings.attestation, key, settings.stub_image_id)
+    attestation = make_provider(settings.attestation, key, settings.stub_image_id, settings.gpu_attestation)
     if tls_spki_sha256 is not None:
         attestation.tls_spki_sha256 = tls_spki_sha256
     backend = make_backend(settings.backend, settings.model, settings.vllm_url)

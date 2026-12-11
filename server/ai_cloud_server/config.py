@@ -11,6 +11,7 @@ class Settings:
     model: str
     price_per_1k_tokens: int
     attestation: str
+    gpu_attestation: str
     stub_image_id: str
     enclave_key_path: str | None
 
@@ -22,6 +23,7 @@ class Settings:
             model=os.getenv("MODEL", "meta-llama/Llama-3.1-8B-Instruct"),
             price_per_1k_tokens=int(os.getenv("PRICE_PER_1K_TOKENS", "10000")),
             attestation=os.getenv("ATTESTATION", "stub"),
+            gpu_attestation=os.getenv("GPU_ATTESTATION", "none"),
             stub_image_id=os.getenv("STUB_IMAGE_ID", "ai-cloud-server:v0.1.0"),
             enclave_key_path=os.getenv("ENCLAVE_KEY_PATH") or None,
         )

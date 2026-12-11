@@ -133,7 +133,11 @@ class TdxAttestation(AttestationProvider):
         return self._measurement
 
 
-def make_provider(kind: str, key: EnclaveKey, stub_image_id: str) -> AttestationProvider:
+def make_provider(kind: str, key: EnclaveKey, stub_image_id: str, gpu: str = "none") -> AttestationProvider:
+    if gpu not in ("none", "nvidia"):
+        raise ValueError(f"unknown GPU attestation: {gpu}")
+    if gpu == "nvidia" and kind != "azure-snp":
+        raise ValueError("GPU attestation is only supported with azure-snp")
     if kind == "stub":
         return StubAttestation(key, stub_image_id)
     if kind == "tdx":
@@ -141,5 +145,10 @@ def make_provider(kind: str, key: EnclaveKey, stub_image_id: str) -> Attestation
     if kind == "azure-snp":
         from .azure_snp import AzureSnpAttestation
 
-        return AzureSnpAttestation(key)
+        gpus = None
+        if gpu == "nvidia":
+            from .nvidia_gpu import NvidiaGpus
+
+            gpus = NvidiaGpus()
+        return AzureSnpAttestation(key, gpus)
     raise ValueError(f"unknown attestation provider: {kind}")
