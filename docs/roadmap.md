@@ -9,6 +9,7 @@
 | 2c-2 ✅ | Measured, reproducible app image: dm-verity root, root hash on the grub cmdline (PCR 8), no login path; bit-for-bit reproducible builds | Prod and debug images attest different measurements; the demo runs against the production image |
 | 2c-3 | Offline measurement prediction from the build manifest; apt snapshot pinning; TCB minimums | Anyone can rebuild the image and compute the measurement to approve |
 | 2d | Confidential H100 (NCCadsH100v5, quota approved in westeurope) + NVIDIA GPU attestation + vLLM. Done: SDK verifier (tested on NVIDIA's sample report), gateway NVML collection, GPU image variant. Pending: first boot on an H100 | A real model is served with GPU evidence verified by the SDK |
+| 2e ✅ | Marketplace on devnet: Provider accounts with program-written reputation (sessions, verified settlements, lamports earned); SDK discovery, ranking and routing past enclaves that fail attestation; solanacloud.dev shows live listings and checks the enclave is listed under an approved measurement | An impostor listing the approved image at a lower price is skipped; reputation only moves on verified receipts. Known gap: a provider can inflate reputation by paying itself |
 | 3 | Sessions and routing moved onto a MagicBlock Private Ephemeral Rollup; batched settlement to L1 | Per-request accounting happens in the PER; only net settlement reaches L1 |
 | 4 | Private payments layer (evaluate Helius' offering, confidential tokens, or similar) | You cannot link a funding wallet to an enclave usage session onchain |
 
