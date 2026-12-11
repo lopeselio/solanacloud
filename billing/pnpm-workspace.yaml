@@ -1,0 +1,11 @@
+packages:
+  - "."
+  - "vendor/ringstack/packages/core"
+  - "vendor/ringstack/packages/paywall"
+
+allowBuilds:
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - '@x402/core@2.34.0'
+  - '@x402/svm@2.34.0'
