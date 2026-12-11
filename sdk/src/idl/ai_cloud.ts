@@ -300,6 +300,32 @@ export type AiCloud = {
           }
         },
         {
+          "name": "provider",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  118,
+                  105,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "enclave.operator",
+                "account": "enclave"
+              }
+            ]
+          }
+        },
+        {
           "name": "session",
           "writable": true,
           "pda": {
@@ -359,7 +385,10 @@ export type AiCloud = {
         {
           "name": "operator",
           "writable": true,
-          "signer": true
+          "signer": true,
+          "relations": [
+            "provider"
+          ]
         },
         {
           "name": "measurement",
@@ -385,6 +414,33 @@ export type AiCloud = {
                 "kind": "account",
                 "path": "measurement.hash",
                 "account": "measurement"
+              }
+            ]
+          }
+        },
+        {
+          "name": "provider",
+          "docs": [
+            "Enclaves are listed under a provider, which carries the reputation."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  118,
+                  105,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator"
               }
             ]
           }
@@ -426,6 +482,65 @@ export type AiCloud = {
               "name": "registerEnclaveArgs"
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "registerProvider",
+      "discriminator": [
+        254,
+        209,
+        54,
+        184,
+        46,
+        197,
+        109,
+        78
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "provider",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  118,
+                  105,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator"
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string"
         }
       ]
     },
@@ -551,6 +666,31 @@ export type AiCloud = {
                 "kind": "account",
                 "path": "session.enclave",
                 "account": "session"
+              }
+            ]
+          }
+        },
+        {
+          "name": "provider",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  118,
+                  105,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator"
               }
             ]
           }
@@ -683,6 +823,67 @@ export type AiCloud = {
           }
         }
       ]
+    },
+    {
+      "name": "updateProvider",
+      "discriminator": [
+        52,
+        208,
+        141,
+        191,
+        164,
+        54,
+        108,
+        150
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "signer": true,
+          "relations": [
+            "provider"
+          ]
+        },
+        {
+          "name": "provider",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  118,
+                  105,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "option": "string"
+          }
+        },
+        {
+          "name": "url",
+          "type": {
+            "option": "string"
+          }
+        }
+      ]
     }
   ],
   "accounts": [
@@ -726,6 +927,19 @@ export type AiCloud = {
       ]
     },
     {
+      "name": "provider",
+      "discriminator": [
+        164,
+        180,
+        71,
+        17,
+        75,
+        216,
+        80,
+        195
+      ]
+    },
+    {
       "name": "session",
       "discriminator": [
         243,
@@ -764,6 +978,19 @@ export type AiCloud = {
         74,
         9,
         85
+      ]
+    },
+    {
+      "name": "providerRegistered",
+      "discriminator": [
+        38,
+        209,
+        137,
+        78,
+        185,
+        19,
+        147,
+        14
       ]
     },
     {
@@ -1037,6 +1264,80 @@ export type AiCloud = {
           {
             "name": "approved",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "provider",
+      "docs": [
+        "A marketplace provider: one per operator, kept across enclave",
+        "re-registrations so reputation survives image upgrades. Only the program",
+        "writes the counters, from sessions it escrows and receipts it verifies."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "operator",
+            "type": "pubkey"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "url",
+            "type": "string"
+          },
+          {
+            "name": "registeredAt",
+            "type": "i64"
+          },
+          {
+            "name": "sessionsOpened",
+            "docs": [
+              "Sessions users have funded against this provider's enclaves."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "settlements",
+            "docs": [
+              "Settlements that paid out against a verified enclave receipt."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "lamportsEarned",
+            "docs": [
+              "Total lamports earned through verified receipts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "lastSettledAt",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "providerRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "provider",
+            "type": "pubkey"
+          },
+          {
+            "name": "operator",
+            "type": "pubkey"
           }
         ]
       }
