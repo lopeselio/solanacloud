@@ -11,6 +11,10 @@ dependencies = [
   "base58>=2.1",
 ]
 
+[project.optional-dependencies]
+# NVIDIA H100 evidence via NVML (needs the NVIDIA driver at runtime)
+gpu = ["nvidia-ml-py>=12.550"]
+
 [dependency-groups]
 dev = ["pytest>=8.3"]
 
