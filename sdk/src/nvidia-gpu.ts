@@ -121,15 +121,19 @@ function certFwid(leaf: X509Certificate): Buffer {
 }
 
 /** Leaf → … → pinned NVIDIA root. Returns the leaf. */
-export function verifyGpuChain(chainPem: string, now = new Date()): X509Certificate {
+/** The GPU's chain, leaf first, with the pinned root in place of whatever root it sent. */
+export function gpuCertChain(chainPem: string): X509Certificate[] {
   const chain = splitPems(chainPem);
   if (chain.length !== CHAIN_LEN) throw new GpuError(`expected ${CHAIN_LEN} certificates, got ${chain.length}`);
-  // Replace whatever root the GPU sent with the pinned one.
   const root = new X509Certificate(NVIDIA_DEVICE_ROOT.pem);
   if (root.fingerprint256.replace(/:/g, "").toLowerCase() !== NVIDIA_DEVICE_ROOT.sha256) {
     throw new GpuError("pinned NVIDIA root is corrupt");
   }
-  const certs = [...chain.slice(0, -1), root];
+  return [...chain.slice(0, -1), root];
+}
+
+export function verifyGpuChain(chainPem: string, now = new Date()): X509Certificate {
+  const certs = gpuCertChain(chainPem);
   for (let i = 0; i < certs.length - 1; i++) {
     if (certs[i].issuer !== certs[i + 1].subject || !certs[i].verify(certs[i + 1].publicKey)) {
       throw new GpuError(`GPU certificate ${i} is not signed by its issuer`);
