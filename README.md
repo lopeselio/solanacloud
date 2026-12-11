@@ -20,6 +20,7 @@ An experiment: a private AI inference cloud on Solana, at [solanacloud.dev](http
 | `tests/` | Anchor integration tests |
 | `server/` | OpenAI-compatible inference gateway that runs in the enclave (FastAPI → vLLM, or echo backend) |
 | `sdk/` | TypeScript client: verifies attestation against the chain, then calls the model, then verifies the signed receipts |
+| `billing/` | Operator's credit billing: sells prepaid credit over x402 (USDC) and RingPay (Helius Privacy Rings, via the `vendor/ringstack` submodule) |
 | `web/` | solanacloud.dev: landing page and live verifier (Next.js on Vercel) |
 | `image/` | Reproducible dm-verity VM image for Azure confidential VMs (measured gateway) |
 | `deploy/` | Quick deploy onto a stock confidential VM (not measured; for development) |
@@ -66,6 +67,14 @@ To fund that session from a fresh wallet that no Solana transaction ties to your
 
 ```bash
 pnpm -C sdk unlinkable-demo
+```
+
+To pay up front instead, buying credit over x402 (USDC) or RingPay (Helius Privacy Rings) and spending it at a gateway until it refuses with 402 (Node 24; `git submodule update --init` first):
+
+```bash
+(cd server && CREDIT_ISSUERS=<operator pubkey> BACKEND=echo uv run python -m ai_cloud_server --no-tls --port 8080)
+cd billing && pnpm install && ENCLAVE_SIGNER=<gateway signer> OPERATOR_KEYPAIR=~/.config/solanacloud/operator.json pnpm start
+pnpm -C billing credits-demo                 # METHOD=ringpay after `pnpm -C billing ring-setup` (needs a Helius API_KEY)
 ```
 
 Devnet only accepts **sBPFv3** programs. Build them with Agave 4.4 or later: `cargo build-sbf --manifest-path programs/ai-cloud/Cargo.toml --arch v3` (or `pnpm build:v3`). `anchor build` still produces v0, which is fine for local tests on older validators.
