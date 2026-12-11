@@ -99,6 +99,8 @@ AMD ARK (pinned in sdk/src/amd-roots.ts)
 measurement = sha256(SNP launch measurement ‖ PCR values)
 ```
 
+The VCEK must belong to the reporting chip and TCB: its hwID extension must equal the report's `chip_id` (a masked chip ID is refused), and its bootloader, TEE, SNP and microcode extensions must equal `reported_tcb`. Otherwise a genuine VCEK for another chip, or for older firmware, could vouch for the report. `reported_tcb` must also meet a floor per processor line, taken from CCF's SNP guide ("reasonable minimum values" as of March 2026): Milan `db18000000000004` (microcode 0xDB, SNP 0x18, matching AMD-SB-3019) and Genoa `541700000000000a`. The production DCasv5 VM reports Milan microcode 0xDB, SNP 0x18, exactly the floor.
+
 PCR 5 (boot config) and PCR 10 (IMA) change across reboots, so they are excluded. With the measured image (`image/`), PCR 8 carries the kernel command line, which includes the dm-verity root hash of the gateway's filesystem. So the measurement also pins the gateway code, Python and OS userland. The measurement covers the paravisor, firmware, bootloader, kernel and initrd. It changes when any of those change, for example after a kernel update. When that happens the admin must approve the new measurement onchain.
 
 ## NVIDIA H100 attestation (GPU VMs)
@@ -116,6 +118,11 @@ gpu measurement = sha256(measurement blocks, in index order)
 measurement     = sha256(cpu measurement ‖ gpu measurement 0 ‖ …)
 ```
 
+Online, when connecting, the SDK also checks each GPU with NVIDIA's services, as nvtrust's verifier does (`checkGpuOnline`, on by default):
+
+- **Reference values (RIMs).** It fetches the driver RIM (`NV_GPU_DRIVER_GH100_<driver>`) and the VBIOS RIM (`NV_GPU_VBIOS_<project>_<project sku>_<chip sku>_<vbios>`) from `rim.attestation.nvidia.com`. Each is a SWID document signed with XML-DSig (ECDSA P-384). Its chain must end at NVIDIA's CoRIM signing root, pinned from nvtrust, and every certificate must be valid. Each active measurement index `i` must match report block `i+1` against one of the listed alternatives. Golden values are read from the parsed DOM, so a comment, which canonicalization drops from the signed bytes, can't add one. NVIDIA's sample report matches all 33 active values (driver 550.90.07, VBIOS 96.00.9F.00.01).
+- **Revocation (OCSP).** It asks `ocsp.ndis.nvidia.com` about the GPU's BROM, Provisioner ICA and GH100 Identity certificates, and about each RIM's signer, L3 and GH100 CA. Requests use a SHA-384 CertID and a fresh nonce. A response must echo the nonce, be signed by the issuer or by a responder certificate the issuer signed for OCSP signing, and be current. Anything but "good" fails the connection. NVIDIA's responder doesn't cover the FMC leaf, which the GPU derives at boot.
+
 Before vLLM can start, `gpu-cc-ready.service` checks that CC mode is on and developer-tools mode is off, then sets the GPU ready state. It is part of the measured image, so a client that accepts the measurement also gets that check. The image also pins the NVIDIA driver, vLLM and the exact model weights.
 
 ## Known gaps
@@ -123,9 +130,9 @@ Before vLLM can start, `gpu-cc-ready.service` checks that CC mode is on and deve
 - **Application code is measured only on the image path.** Gateways deployed with `deploy/azure/deploy.sh` onto a stock VM are not measured; root can change their code. Gateways booted from `image/` (dm-verity root, root hash in the PCR 8 command line) are measured. Only approve measurements from the image path. See `image/README.md`.
 - **The expected measurement is learned on first boot.** It is not yet computed offline from the reproducible build manifest.
 - **Microsoft's paravisor is in the trusted computing base.** This is inherent to Azure confidential VMs. Its measurement is part of ours.
-- **Minimum TCB versions are not enforced**, and the VCEK certificate's chip and TCB extensions are not compared with the report.
 - **AMD Milan and Genoa roots are pinned**, but there is no Genoa hardware fixture yet; the first H100 VM provides one.
-- **GPU measurements are not compared with NVIDIA's reference values (RIMs), and GPU certificates are not checked for revocation (OCSP).** The GPU measurement is approved onchain like the CPU one. A GPU with different VBIOS firmware therefore gives a different measurement that needs approval.
+- **AMD certificates are not checked for revocation.** AMD publishes CRLs for the ASK and VCEKs; the SDK doesn't fetch them yet. The TCB floor covers the firmware bugs AMD has published so far.
+- **RIMs for older NVIDIA drivers expire.** NVIDIA re-signs RIMs for supported drivers only. The RIM for driver 550.90.07 (NVIDIA's sample report) has a signer that expired on 2026-06-01, so a GPU on that driver fails the online check. Pick a driver whose RIM is currently signed.
 - **GPU evidence is tied to this VM by the measured gateway code, not by the hardware.** The report_data nonce is public, so the hardware alone does not stop a different GPU elsewhere from attesting to it. The measured gateway only asks its own GPUs, and CC mode encrypts the CPU–GPU link.
 - The enclave's receipt ledger is in memory. If the enclave restarts, its cumulative count starts over and falls below what has already been recorded, so newer receipts are rejected as non-monotonic until it catches up. Private sessions keep the recorded spend in the rollup, but the enclave still needs to resume from it.
 - If the enclave key (the TEE) is compromised, it can sign for anything up to the escrow. That is why the measurement allowlist and real attestation matter.
