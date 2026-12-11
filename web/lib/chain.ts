@@ -1,8 +1,7 @@
 import "server-only";
-import anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { cacheLife } from "next/cache";
-import { AiCloudProgram, PROGRAM_ID, pdas } from "@sdk/program.ts";
+import { AiCloudProgram, PROGRAM_ID, anchor, pdas } from "@sdk/program.ts";
 import { listOfferings, rankOfferings } from "@sdk/marketplace.ts";
 import { bytesToHex } from "@sdk/crypto.ts";
 import type { Listing, Marketplace } from "./types";
