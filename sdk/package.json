@@ -11,7 +11,8 @@
     "test": "node --test --import tsx test/*.test.ts",
     "demo": "tsx scripts/demo.ts",
     "attest": "tsx scripts/attest.ts",
-    "private-demo": "tsx scripts/private-demo.ts"
+    "private-demo": "tsx scripts/private-demo.ts",
+    "unlinkable-demo": "tsx scripts/unlinkable-demo.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",
