@@ -176,10 +176,12 @@ export class AiCloudProgram {
     return { session, sig };
   }
 
-  closeSession(session: PublicKey, user: PublicKey) {
+  /** Pays the operator any recorded-but-unpaid spend, then refunds the user. */
+  async closeSession(session: PublicKey) {
+    const s = await this.program.account.session.fetch(session);
     return this.program.methods
       .closeSession()
-      .accountsPartial({ authority: this.wallet, user, session })
+      .accountsPartial({ authority: this.wallet, user: s.user, operator: s.operator, session })
       .rpc();
   }
 }
