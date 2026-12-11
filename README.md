@@ -5,12 +5,12 @@ An experiment: a private AI inference cloud on Solana, at [solanacloud.dev](http
 - **Confidential inference:** models run inside TEEs (AMD SEV-SNP confidential VMs plus NVIDIA H100 confidential compute). The host cannot read prompts or outputs.
 - **Onchain attestation registry:** a Solana program keeps an allowlist of approved enclave measurements. Operators register enclaves against it.
 - **Escrowed pay-per-use:** users fund a session. Operators settle only with receipts signed inside the enclave, which the program checks onchain.
-- **Private routing and agent state (planned):** MagicBlock Private Ephemeral Rollups.
+- **Private sessions:** a session can run inside a MagicBlock Private Ephemeral Rollup (TEE validator). Each request's receipt is checked there, out of view of the base layer and anyone but the user and operator, and only the net amount settles on Solana.
 - **Private payments (planned):** we still have to evaluate this layer.
 
 > **Try it:** [solanacloud.dev](https://solanacloud.dev) verifies the production enclave live. To verify it yourself, without trusting the website: `cd sdk && pnpm i && pnpm attest api.solanacloud.dev`.
 
-> Status: **Phase 2d** (H100 support built, awaiting its first boot). The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. With the measured image (`image/`), the gateway code itself is part of the attested measurement. This is still an experiment and not production-safe (see docs/architecture.md).
+> Status: **Phase 3.** Private sessions on MagicBlock run on devnet, and H100 support is built and awaiting its first boot. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. With the measured image (`image/`), the gateway code itself is part of the attested measurement. This is still an experiment and not production-safe (see docs/architecture.md).
 
 ## Layout
 
@@ -54,6 +54,12 @@ The program is deployed on devnet at `D2RpdkrHaUV7jSko56Te5XSkvkPGxPZMKc3nN8o46X
 
 ```bash
 RPC_URL=https://api.devnet.solana.com SERVER_URL=https://api.solanacloud.dev:8080 pnpm -C sdk demo
+```
+
+To run a private session through MagicBlock's devnet TEE rollup (delegate, record receipts privately, commit, net payout):
+
+```bash
+pnpm -C sdk private-demo
 ```
 
 Devnet only accepts **sBPFv3** programs. Build them with Agave 4.4 or later: `cargo build-sbf --manifest-path programs/ai-cloud/Cargo.toml --arch v3` (or `pnpm build:v3`). `anchor build` still produces v0, which is fine for local tests on older validators.
