@@ -101,6 +101,37 @@ Gaps:
 - **Trust.** The recipient is hidden from Solana and from other rollup users, not from MagicBlock's TEE validator. As with private sessions, we don't yet check that validator's TDX quote against an allowlist.
 - **The operator still sees the session wallet.** It serves the session and is paid at close, as it would be for any user. It learns nothing about the funding wallet.
 
+## Prepaid credit (x402 and Helius Privacy Rings)
+
+Instead of an escrowed session, a client can buy credit up front and spend it at one enclave. The operator's billing service (`billing/`) sells it and accepts two payment methods:
+
+| Method | Payment | What the chain shows |
+|---|---|---|
+| x402 (`exact` scheme) | USDC on devnet, signed by the payer and settled by an x402 facilitator (x402.org, which also pays the fee) | payer, operator and amount |
+| RingPay ([ringstack](https://github.com/lopeselio/ringstack)) | a Helius Privacy Rings transfer from the payer's private balance, with the quote's order id in the encrypted memo | payer and operator (default ring), not the amount, the asset or the order |
+
+```
+client ── POST /v1/credits {credit id, lamports} ──▶ billing     402: x402 quote + ringpay: request
+client ── pay (x402 USDC, or private ring transfer) ──▶ Solana
+client ── POST /v1/credits + PAYMENT-SIGNATURE | RingPay-Payment ──▶ billing
+           x402: facilitator verifies and settles     RingPay: operator decrypts its own output (viewing key),
+                                                       checks amount, asset and the order nonce, consumes it
+billing ── grant: "ai-cloud-credit:v1" | credit | enclave signer | lamports | expires, signed by the operator
+client ── chat + X-AI-Cloud-Credit: grant ──▶ enclave (attested TLS)
+           checks the operator's signature (CREDIT_ISSUERS), this enclave, expiry, credit left; bills receipts under the credit id
+```
+
+The credit id is 32 random bytes chosen by the client per purchase, so one wallet's purchases share no id. The billing service never sees prompts, and the enclave never sees the payment. `pnpm -C billing credits-demo` runs it against a local gateway. In the last run, an x402 payment of 0.003 USDC settled in 2.8 s and bought 20,000 lamports of credit. The gateway served 63 requests and answered the 64th with 402 "credit used up".
+
+Trade-offs against escrowed sessions:
+
+- **No refund guarantee.** Credit is paid to the operator up front. Unused credit expires with the grant (24 h by default), and nothing onchain caps what the operator keeps.
+- **No onchain or PER record.** Spend is tracked in the enclave's memory, so a gateway restart resets it, in the user's favour. Per-request accounting stays private because it never leaves the enclave. MagicBlock PER is not involved in this path. It remains the option when the user wants an escrow.
+- **Overshoot.** The gateway checks the remaining credit before each request, so the last request can go past the grant by its own cost. Concurrent requests can do the same.
+- **Linking.** The billing service learns which payer bought which credit id, and the enclave sees that id on every request. With x402 the payer is public anyway. With RingPay the payer and operator addresses are visible in the default ring, but the amount is not. Hiding the payer too needs an anonymous custom ring, or a session wallet funded through MagicBlock's private payments.
+- **Pricing.** Credit is in lamports, as the enclave bills. x402 converts at the operator's rate (`USDC_PER_SOL`). RingPay is paid in SOL, one to one.
+- **Not deployed.** The production gateway image predates credit grants. They need a rebuilt image, with `CREDIT_ISSUERS` in its measured service unit, and a newly approved measurement.
+
 ## Attested TLS
 
 At startup the gateway generates a P-256 TLS key and a self-signed certificate on tmpfs, inside encrypted guest memory. The SHA-256 of the certificate's public key (SPKI) is bound into every attestation:
