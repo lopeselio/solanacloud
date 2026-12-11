@@ -5,6 +5,7 @@ export * from "./marketplace.ts";
 export * from "./nvidia-ocsp.ts";
 export * from "./nvidia-rim.ts";
 export * from "./ocsp.ts";
+export * from "./payments.ts";
 export * from "./private.ts";
 export * from "./program.ts";
 export * from "./receipt.ts";
