@@ -20,6 +20,8 @@ export const pdas = {
     PublicKey.findProgramAddressSync([enc("measurement"), hexToBytes(hashHex)], PROGRAM_ID)[0],
   enclave: (operator: PublicKey) =>
     PublicKey.findProgramAddressSync([enc("enclave"), operator.toBuffer()], PROGRAM_ID)[0],
+  provider: (operator: PublicKey) =>
+    PublicKey.findProgramAddressSync([enc("provider"), operator.toBuffer()], PROGRAM_ID)[0],
   session: (user: PublicKey, enclave: PublicKey) =>
     PublicKey.findProgramAddressSync([enc("session"), user.toBuffer(), enclave.toBuffer()], PROGRAM_ID)[0],
 };
@@ -30,6 +32,18 @@ export interface OnchainEnclave extends ExpectedEnclave {
   model: string;
   endpoint: string;
   pricePerThousandTokens: number;
+}
+
+export interface ProviderInfo {
+  address: PublicKey;
+  operator: PublicKey;
+  name: string;
+  url: string;
+  registeredAt: number;
+  sessionsOpened: number;
+  settlements: number;
+  lamportsEarned: number;
+  lastSettledAt: number;
 }
 
 /** Thin typed wrapper over the `ai_cloud` Anchor program. */
@@ -62,6 +76,12 @@ export class AiCloudProgram {
     };
   }
 
+  async fetchProvider(operator: PublicKey): Promise<ProviderInfo | null> {
+    const address = pdas.provider(operator);
+    const p = await this.program.account.provider.fetchNullable(address);
+    return p && toProviderInfo(address, p);
+  }
+
   async fetchSession(address: PublicKey) {
     return this.program.account.session.fetchNullable(address);
   }
@@ -79,6 +99,17 @@ export class AiCloudProgram {
   }
 
   // ── operator ───────────────────────────────────────────────────────────
+  registerProvider(name: string, url: string) {
+    return this.program.methods.registerProvider(name, url).accountsPartial({ operator: this.wallet }).rpc();
+  }
+
+  updateProvider(args: { name?: string; url?: string }) {
+    return this.program.methods
+      .updateProvider(args.name ?? null, args.url ?? null)
+      .accountsPartial({ operator: this.wallet })
+      .rpc();
+  }
+
   registerEnclave(args: {
     measurementHex: string;
     signer: PublicKey;
@@ -93,7 +124,11 @@ export class AiCloudProgram {
         endpoint: args.endpoint,
         pricePerThousandTokens: new BN(args.pricePerThousandTokens),
       })
-      .accountsPartial({ operator: this.wallet, measurement: pdas.measurement(args.measurementHex) })
+      .accountsPartial({
+        operator: this.wallet,
+        measurement: pdas.measurement(args.measurementHex),
+        provider: pdas.provider(this.wallet),
+      })
       .rpc();
   }
 
@@ -110,7 +145,11 @@ export class AiCloudProgram {
     });
     return this.program.methods
       .settleUsage()
-      .accountsPartial({ operator: this.wallet, session: new PublicKey(receipt.session) })
+      .accountsPartial({
+        operator: this.wallet,
+        session: new PublicKey(receipt.session),
+        provider: pdas.provider(this.wallet),
+      })
       .preInstructions([verifyIx])
       .rpc();
   }
@@ -124,6 +163,7 @@ export class AiCloudProgram {
         user: this.wallet,
         enclave: enclave.address,
         measurement: pdas.measurement(enclave.measurement),
+        provider: pdas.provider(enclave.operator),
         session,
       })
       .rpc();
@@ -136,4 +176,19 @@ export class AiCloudProgram {
       .accountsPartial({ authority: this.wallet, user, session })
       .rpc();
   }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function toProviderInfo(address: PublicKey, p: any): ProviderInfo {
+  return {
+    address,
+    operator: p.operator,
+    name: p.name,
+    url: p.url,
+    registeredAt: p.registeredAt.toNumber(),
+    sessionsOpened: p.sessionsOpened.toNumber(),
+    settlements: p.settlements.toNumber(),
+    lamportsEarned: p.lamportsEarned.toNumber(),
+    lastSettledAt: p.lastSettledAt.toNumber(),
+  };
 }
