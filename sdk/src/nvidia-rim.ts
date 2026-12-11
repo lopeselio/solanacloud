@@ -19,6 +19,8 @@ import { DOMParser } from "@xmldom/xmldom";
 import { SignedXml } from "xml-crypto";
 import { NVIDIA_RIM_ROOT } from "./nvidia-roots.ts";
 import type { VerifiedGpu } from "./nvidia-gpu.ts";
+import { checkNvidiaRevocation } from "./nvidia-ocsp.ts";
+import type { OcspFetch } from "./ocsp.ts";
 
 export class RimError extends Error {}
 
@@ -39,6 +41,8 @@ export interface ParsedRim {
   /** active measurement index → accepted hex values */
   measurements: Map<number, string[]>;
   signer: X509Certificate;
+  /** signer → … → pinned root */
+  chain: X509Certificate[];
 }
 
 export interface RimIds {
@@ -60,8 +64,8 @@ const pemOf = (b64: string) =>
 
 const cn = (c: X509Certificate) => c.subject.split("\n").find((l) => l.startsWith("CN=")) ?? c.subject;
 
-/** Signer → … → pinned root, every certificate valid at `now`. Returns the signer. */
-function verifyRimChain(certsB64: string[], now: Date): X509Certificate {
+/** Signer → … → pinned root, every certificate valid at `now`. */
+function verifyRimChain(certsB64: string[], now: Date): X509Certificate[] {
   if (certsB64.length !== CHAIN_LEN) throw new RimError(`expected ${CHAIN_LEN} RIM certificates, got ${certsB64.length}`);
   const chain = certsB64.map((c) => new X509Certificate(pemOf(c)));
   // Whatever root the RIM carries, check against the pinned one.
@@ -80,7 +84,7 @@ function verifyRimChain(certsB64: string[], now: Date): X509Certificate {
       throw new RimError(`RIM certificate ${cn(c)} is not valid at ${now.toISOString()}`);
     }
   }
-  return chain[0];
+  return chain;
 }
 
 function signedXmlFor(signer: X509Certificate): SignedXml {
@@ -137,7 +141,8 @@ export function parseRim(xml: string, now = new Date()): ParsedRim {
     throw new RimError("RIM signature must cover the whole document");
   }
   const certs = Array.from(sigs[0].getElementsByTagNameNS(DSIG, "X509Certificate")).map((n) => n.textContent ?? "");
-  const signer = verifyRimChain(certs, now);
+  const chain = verifyRimChain(certs, now);
+  const signer = chain[0];
 
   const sx = signedXmlFor(signer);
   sx.loadSignature(sigs[0] as unknown as Node);
@@ -170,7 +175,7 @@ export function parseRim(xml: string, now = new Date()): ParsedRim {
     measurements.set(index, values);
   }
   if (measurements.size === 0) throw new RimError("RIM has no active measurements");
-  return { version, product, measurements, signer };
+  return { version, product, measurements, signer, chain };
 }
 
 /** Compares a verified GPU report with its driver and VBIOS RIMs. */
@@ -215,6 +220,9 @@ export interface RimCheckOptions {
   now?: Date;
   /** RIM XML by ID; filled as RIMs are fetched. */
   cache?: Map<string, string>;
+  /** Ask NVIDIA's OCSP responder whether a RIM signing certificate is revoked. Defaults to true. */
+  revocation?: boolean;
+  ocspFetch?: OcspFetch;
 }
 
 export interface RimCheck {
@@ -234,5 +242,12 @@ export async function verifyGpuRims(gpu: VerifiedGpu, opts: RimCheckOptions = {}
     return parseRim(xml, opts.now);
   };
   const [driver, vbios] = await Promise.all([load(ids.driver), load(ids.vbios)]);
-  return { ids, checked: checkGpuAgainstRims(gpu, driver, vbios) };
+  const checked = checkGpuAgainstRims(gpu, driver, vbios);
+  if (opts.revocation !== false) {
+    // Signer, L3 and GH100 CA; the root is pinned. OCSP answers are live, so
+    // they're judged by the real clock, not opts.now.
+    const o = { fetch: opts.ocspFetch };
+    await Promise.all([driver, vbios].map((r) => checkNvidiaRevocation(r.chain, [0, 1, 2], o)));
+  }
+  return { ids, checked };
 }

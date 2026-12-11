@@ -40,8 +40,8 @@ describe("nvidia RIMs (real reference values)", () => {
       return { ok: true, status: 200, json: async () => rimJson(id) };
     };
     const cache = new Map<string, string>();
-    assert.equal((await verifyGpuRims(gpu, { fetch, now: AT, cache })).checked, 33);
-    await verifyGpuRims(gpu, { fetch, now: AT, cache });
+    assert.equal((await verifyGpuRims(gpu, { fetch, now: AT, cache, revocation: false })).checked, 33);
+    await verifyGpuRims(gpu, { fetch, now: AT, cache, revocation: false });
     assert.equal(urls.length, 2);
   });
 
