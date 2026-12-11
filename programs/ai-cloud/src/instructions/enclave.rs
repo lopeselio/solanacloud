@@ -20,6 +20,13 @@ pub struct RegisterEnclave<'info> {
         constraint = measurement.approved @ AiCloudError::MeasurementNotApproved,
     )]
     pub measurement: Account<'info, Measurement>,
+    /// Enclaves are listed under a provider, which carries the reputation.
+    #[account(
+        seeds = [PROVIDER_SEED, operator.key().as_ref()],
+        bump = provider.bump,
+        has_one = operator @ AiCloudError::Unauthorized,
+    )]
+    pub provider: Account<'info, Provider>,
     #[account(
         init,
         payer = operator,
