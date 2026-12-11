@@ -35,8 +35,8 @@ const ROADMAP = [
   { label: "Attested TLS and a measured, reproducible image", done: true },
   { label: "Marketplace: providers, onchain reputation, attested routing (devnet)", done: true },
   { label: "Private sessions on MagicBlock's TEE rollup, net settlement on Solana (devnet)", done: true },
+  { label: "Unlinkable funding: session wallets paid through MagicBlock private payments (devnet)", done: true },
   { label: "NVIDIA H100 attestation and vLLM serving", done: false },
-  { label: "Private payments", done: false },
 ];
 
 const link =
