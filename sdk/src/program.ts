@@ -1,4 +1,4 @@
-import anchor from "@coral-xyz/anchor";
+import * as anchorModule from "@coral-xyz/anchor";
 import type { AnchorProvider, Program as AnchorProgram } from "@coral-xyz/anchor";
 import { Ed25519Program, PublicKey } from "@solana/web3.js";
 import idl from "./idl/ai_cloud.json" with { type: "json" };
@@ -7,7 +7,13 @@ import { b58, bytesToHex, hexToBytes } from "./crypto.ts";
 import { receiptMessage } from "./receipt.ts";
 import type { ExpectedEnclave, Receipt } from "./types.ts";
 
-// Anchor is CommonJS; Node's ESM loader only exposes its default export.
+/**
+ * Anchor, however it was loaded. Node's ESM loader sees its CommonJS build and
+ * exposes everything under `default`; bundlers pick its ESM build, which has
+ * named exports and no default. (Reflect.get keeps bundlers from flagging the
+ * missing default export.)
+ */
+export const anchor = (Reflect.get(anchorModule, "default") ?? anchorModule) as Omit<typeof anchorModule, "default">;
 const { BN, Program } = anchor;
 
 export const PROGRAM_ID = new PublicKey(idl.address);

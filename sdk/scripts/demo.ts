@@ -19,7 +19,6 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import anchor from "@coral-xyz/anchor";
 import {
   Connection,
   Keypair,
@@ -31,6 +30,7 @@ import {
 } from "@solana/web3.js";
 import {
   AiCloudProgram,
+  anchor,
   connectBest,
   fetchUnverifiedJson,
   listOfferings,
