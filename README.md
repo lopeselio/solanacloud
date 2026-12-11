@@ -46,7 +46,17 @@ cd server && uv sync && BACKEND=echo uv run python -m ai_cloud_server --no-tls -
 cd sdk && pnpm install && pnpm demo
 ```
 
-The demo approves the image measurement, registers the enclave, and opens a 0.1 SOL session. It then attests the enclave against the chain, sends two chat calls, checks each signed receipt, and settles the spend onchain.
+The demo approves the image measurement and lists the enclave under a provider. It also lists an impostor that undercuts the price with a key the hardware never attested. The user discovers both offerings onchain, ranks them by price, and routes past the impostor once its attestation fails. Then it opens a 0.1 SOL session, sends two chat calls, checks each signed receipt, settles onchain, and shows the provider's reputation (sessions, settlements, lamports earned), which only the program can write.
+
+### Devnet
+
+The program is deployed on devnet at `D2RpdkrHaUV7jSko56Te5XSkvkPGxPZMKc3nN8o46XXt`. The production measurement is approved there, and the SolanaCloud provider lists the enclave at `https://api.solanacloud.dev:8080`. To run the whole flow against the real enclave:
+
+```bash
+RPC_URL=https://api.devnet.solana.com SERVER_URL=https://api.solanacloud.dev:8080 pnpm -C sdk demo
+```
+
+Devnet only accepts **sBPFv3** programs. Build them with Agave 4.4 or later: `cargo build-sbf --manifest-path programs/ai-cloud/Cargo.toml --arch v3` (or `pnpm build:v3`). `anchor build` still produces v0, which is fine for local tests on older validators.
 
 ### Run against an Azure confidential VM
 
