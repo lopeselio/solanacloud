@@ -69,10 +69,12 @@ debootstrap --variant=minbase --components=main,restricted,universe \
   --include=systemd,systemd-sysv,udev,dbus,ca-certificates \
   "$SUITE" "$ROOTFS" "$MIRROR" >/dev/null
 
+# NVIDIA's server driver user space lives in multiverse; CPU images don't need it.
+COMPONENTS="main restricted universe$([[ $GPU == nvidia ]] && echo " multiverse" || true)"
 cat > "$ROOTFS/etc/apt/sources.list" <<EOF
-deb $MIRROR $SUITE main restricted universe
-deb $MIRROR $SUITE-updates main restricted universe
-deb $MIRROR $SUITE-security main restricted universe
+deb $MIRROR $SUITE $COMPONENTS
+deb $MIRROR $SUITE-updates $COMPONENTS
+deb $MIRROR $SUITE-security $COMPONENTS
 EOF
 
 for m in dev dev/pts proc sys; do mount --bind "/$m" "$ROOTFS/$m"; done
