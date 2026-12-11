@@ -240,23 +240,72 @@ describe("ai-cloud", () => {
     await expectError(
       program.methods
         .closeSession()
-        .accounts({ authority: user.publicKey, user: user.publicKey, session: sessionPda })
+        .accountsPartial({
+          authority: user.publicKey,
+          user: user.publicKey,
+          operator: operator.publicKey,
+          session: sessionPda,
+        })
         .signers([user])
         .rpc(),
       "SessionNotExpired",
     );
   });
 
-  it("lets the operator close and refunds the user", async () => {
-    const before = await conn.getBalance(user.publicKey);
+  const record = (pre: TransactionInstruction[], signer = operator) =>
+    program.methods
+      .recordUsage()
+      .accountsPartial({ operator: signer.publicKey, session: sessionPda })
+      .preInstructions(pre)
+      .signers([signer])
+      .rpc();
+
+  it("records usage from receipts without moving lamports", async () => {
+    const sessionBefore = await conn.getBalance(sessionPda);
+    await record([signReceipt(enclaveSigner, sessionPda, 300_000)]);
+    await record([signReceipt(enclaveSigner, sessionPda, 400_000)]);
+
+    const s = await program.account.session.fetch(sessionPda);
+    expect(s.spent.toNumber()).to.eq(400_000);
+    expect(s.paid.toNumber()).to.eq(250_000);
+    expect(await conn.getBalance(sessionPda)).to.eq(sessionBefore);
+    // Recording is not a settlement: reputation waits for the payout.
+    const p = await program.account.provider.fetch(providerPda);
+    expect(p.settlements.toNumber()).to.eq(2);
+    expect(p.lamportsEarned.toNumber()).to.eq(250_000);
+  });
+
+  it("applies the same receipt checks when recording", async () => {
+    await expectError(record([signReceipt(enclaveSigner, sessionPda, 350_000)]), "SpendNotMonotonic");
+    await expectError(record([signReceipt(Keypair.generate(), sessionPda, 500_000)]), "ReceiptSignerMismatch");
+    await expectError(record([signReceipt(enclaveSigner, sessionPda, 500_000)], user), "Unauthorized");
+    await expectError(record([]), "MissingReceipt");
+  });
+
+  it("lets the operator close: pays the recorded net, refunds the user", async () => {
+    const userBefore = await conn.getBalance(user.publicKey);
+    const operatorBefore = await conn.getBalance(operator.publicKey);
     await program.methods
       .closeSession()
-      .accounts({ authority: operator.publicKey, user: user.publicKey, session: sessionPda })
+      .accountsPartial({
+        authority: operator.publicKey,
+        user: user.publicKey,
+        operator: operator.publicKey,
+        session: sessionPda,
+      })
       .signers([operator])
       .rpc();
-    const after = await conn.getBalance(user.publicKey);
-    expect(after - before).to.be.greaterThan(LAMPORTS_PER_SOL - 250_000);
+    const userAfter = await conn.getBalance(user.publicKey);
+    const operatorAfter = await conn.getBalance(operator.publicKey);
+    // 1 SOL deposited, 400k spent: the user gets the rest back (plus rent).
+    expect(userAfter - userBefore).to.be.greaterThan(LAMPORTS_PER_SOL - 400_000);
+    // The 150k recorded but unpaid goes to the operator, minus its tx fee.
+    expect(operatorAfter - operatorBefore).to.be.greaterThan(150_000 - 10_000);
     expect(await conn.getAccountInfo(sessionPda)).to.eq(null);
+
+    const p = await program.account.provider.fetch(providerPda);
+    expect(p.settlements.toNumber()).to.eq(3);
+    expect(p.lamportsEarned.toNumber()).to.eq(400_000);
   });
 
   it("rejects sessions once the measurement is revoked", async () => {
