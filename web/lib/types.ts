@@ -10,6 +10,8 @@ export interface Attested {
   signer?: string;
   tlsKey?: string;
   gpus?: { measurement: string; driver: string; vbios: string }[];
+  /** Onchain Enclave account the attested signer is registered under. */
+  enclave?: string;
   nonce: string;
   host: string;
   elapsedMs: number;
@@ -33,5 +35,25 @@ export interface ChatResult {
   reply?: string;
   model?: string;
   receipt?: Receipt;
+  error?: string;
+}
+
+export interface Listing {
+  enclave: string;
+  endpoint: string;
+  model: string;
+  measurement: string;
+  pricePerThousandTokens: number;
+  provider: string;
+  providerName: string;
+  sessionsOpened: number;
+  settlements: number;
+  lamportsEarned: number;
+}
+
+export interface Marketplace {
+  ok: boolean;
+  listings: Listing[];
+  fetchedAt: string;
   error?: string;
 }
