@@ -10,7 +10,8 @@
     "start": "tsx --env-file-if-exists=.env src/main.ts",
     "test": "node --test --import tsx test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "credits-demo": "tsx --env-file-if-exists=.env scripts/credits-demo.ts"
+    "credits-demo": "tsx --env-file-if-exists=.env scripts/credits-demo.ts",
+    "ring-setup": "tsx --env-file-if-exists=.env scripts/ring-setup.ts"
   },
   "dependencies": {
     "@heliuslabs/spr": "0.9.0-alpha",
