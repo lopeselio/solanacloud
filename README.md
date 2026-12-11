@@ -1,14 +1,14 @@
-# solana-ai-cloud
+# SolanaCloud
 
-An experiment: a private AI inference cloud on Solana. It is modeled on NEAR AI Cloud.
+An experiment: a private AI inference cloud on Solana, at [solanacloud.dev](https://solanacloud.dev). It is modeled on NEAR AI Cloud, and it responds to the Solana Foundation's [request for an open AI inference marketplace](https://solana.com/request-for-startups#ai-inference-marketplace): every response comes with proof of the exact code and model that produced it.
 
-- **Confidential inference:** models run inside TEEs (Intel TDX plus NVIDIA H100 confidential compute). The host cannot read prompts or outputs.
+- **Confidential inference:** models run inside TEEs (AMD SEV-SNP confidential VMs plus NVIDIA H100 confidential compute). The host cannot read prompts or outputs.
 - **Onchain attestation registry:** a Solana program keeps an allowlist of approved enclave measurements. Operators register enclaves against it.
 - **Escrowed pay-per-use:** users fund a session. Operators settle only with receipts signed inside the enclave, which the program checks onchain.
 - **Private routing and agent state (planned):** MagicBlock Private Ephemeral Rollups.
 - **Private payments (planned):** we still have to evaluate this layer.
 
-> Status: **Phase 2b**. The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. With the measured image (`image/`), the gateway code itself is part of the attested measurement. This is still an experiment and not production-safe (see docs/architecture.md).
+> Status: **Phase 2d** (H100 support built, awaiting its first boot). The gateway runs on an Azure AMD SEV-SNP confidential VM. The SDK verifies the hardware evidence all the way to AMD's root before sending a prompt. Settlement only pays out against enclave-signed receipts, which the program verifies onchain. Prompts travel over TLS that terminates inside the enclave, at a key the attestation binds. With the measured image (`image/`), the gateway code itself is part of the attested measurement. This is still an experiment and not production-safe (see docs/architecture.md).
 
 ## Layout
 
