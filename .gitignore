@@ -24,3 +24,5 @@ server/.keys/
 
 # OS
 .DS_Store
+.vercel
+.env*
