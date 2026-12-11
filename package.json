@@ -3,7 +3,8 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "anchor test"
+    "test": "anchor test",
+    "build:v3": "cargo build-sbf --manifest-path programs/ai-cloud/Cargo.toml --arch v3 --sbf-out-dir target/deploy"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",
