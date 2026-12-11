@@ -1,0 +1,3 @@
+[submodule "billing/vendor/ringstack"]
+	path = billing/vendor/ringstack
+	url = https://github.com/lopeselio/ringstack.git
