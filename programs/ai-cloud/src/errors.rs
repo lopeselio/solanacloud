@@ -32,4 +32,6 @@ pub enum AiCloudError {
     ReceiptSessionMismatch,
     #[msg("Arithmetic overflow")]
     Overflow,
+    #[msg("Session is not owned by this program (already delegated?)")]
+    SessionNotOwned,
 }

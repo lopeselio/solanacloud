@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use ephemeral_rollups_sdk::anchor::ephemeral;
 
 pub mod errors;
 pub mod events;
@@ -10,6 +11,7 @@ use instructions::*;
 
 declare_id!("D2RpdkrHaUV7jSko56Te5XSkvkPGxPZMKc3nN8o46XXt");
 
+#[ephemeral]
 #[program]
 pub mod ai_cloud {
     use super::*;
@@ -71,5 +73,31 @@ pub mod ai_cloud {
 
     pub fn close_session(ctx: Context<CloseSession>) -> Result<()> {
         instructions::close::close(ctx)
+    }
+
+    // ── private sessions (MagicBlock PER) ──────────────────────────────────
+
+    pub fn delegate_session(ctx: Context<DelegateSession>) -> Result<()> {
+        instructions::private::delegate_session(ctx)
+    }
+
+    pub fn create_session_permission(ctx: Context<SessionPermission>) -> Result<()> {
+        instructions::private::create_session_permission(ctx)
+    }
+
+    pub fn record_usage(ctx: Context<RecordUsage>) -> Result<()> {
+        instructions::settle::record(ctx)
+    }
+
+    pub fn commit_session(ctx: Context<CommitSession>) -> Result<()> {
+        instructions::private::commit_session(ctx)
+    }
+
+    pub fn close_session_permission(ctx: Context<SessionPermission>) -> Result<()> {
+        instructions::private::close_session_permission(ctx)
+    }
+
+    pub fn undelegate_session(ctx: Context<CommitSession>) -> Result<()> {
+        instructions::private::undelegate_session(ctx)
     }
 }
