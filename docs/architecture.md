@@ -71,7 +71,35 @@ Gaps:
 - **Trust in MagicBlock's TEE validator.** We authenticate to it with the signed-challenge login, but we don't yet check its TDX quote against an allowlisted measurement (`verifyTeeRpcIntegrity` checks that the quote is genuine, not which code runs).
 - **Liveness.** If the rollup stalls, the session stays delegated and its escrow is locked until it is undelegated. The program has no base-layer timeout of its own.
 - **Commit budget.** Without the fee-vault path, a delegation accepts at most ten plain commits, so checkpoints are sparse by design.
-- **Linkability.** Who paid which enclave is still visible at open and close. Phase 4 targets that.
+- **Linkability.** Who opens a session is visible at open and close. Funding the session wallet privately (next section) hides who stands behind it.
+
+## Unlinkable funding (Phase 4)
+
+A session's user doesn't have to be the wallet that pays. `sdk/src/payments.ts` funds a fresh session wallet through MagicBlock's Private Payments API on the TEE cluster (`devnet-private`):
+
+```
+main wallet ──(Solana tx: deposit into a shared queue vault; recipient encrypted)──▶ queue [WSOL, TEE validator]
+queue ──(TEE rollup crank: pieces released after random 5–30 s delays)──▶ Solana payouts from the vault
+                                                                      ──▶ session wallet (native SOL)
+session wallet ── open / delegate / private session / close ──▶ enclave   (as in the previous section)
+session wallet ──(same private route)──▶ main wallet                    (refund)
+```
+
+`pnpm -C sdk unlinkable-demo` runs it on devnet against the live enclave. In the last run, 0.06 SOL reached a fresh wallet in three 0.02 SOL pieces 12–15 s after the send. The wallet then ran a two-request private session, and the 0.047 SOL refund reached the main wallet in two pieces about 8 s after its send. Every Solana transaction that touched the session wallet together names 45 accounts, and the main wallet is not one of them. What we checked:
+
+- **Solana.** The funding transaction doesn't name the recipient. The payouts are signed by the TEE validator and name neither sender nor sender-specific accounts. They share only infrastructure with the deposit: the validator, the queue vault, the rent PDA and the program config.
+- **The TEE rollup.** The rollup's RPC needs a signed-challenge login, but any key can log in. For a stranger's key it returns each transaction reduced to three keys: the validator, MagicRoot and the address asked about. The enqueue (naming the sender) and the release (naming the recipient) share nothing else.
+- **Not the public rollups.** The same API on a public cluster (`devnet`) also hides the recipient on Solana, but its rollup transaction names sender and recipient in cleartext, and anyone can read it over the public RPC. `payments.ts` defaults to the private cluster for that reason.
+
+Wrapped SOL goes out as native lamports to a plain wallet when a piece covers rent, so the session wallet can pay its own fees on arrival. No unwrap and no fee sponsor are needed.
+
+Gaps:
+
+- **Timing and amounts.** Unlinkability holds only within the set of transfers moving through the queue at the same time. On devnet that set is close to empty, so the send time and the matching amount (0.06 out, 3 × 0.02 in) link the two sides. For real cover, use round denominations, more pieces and delays of minutes to hours (up to 31 days), and don't open the session the moment the funds land.
+- **The crank.** On devnet-private the queue's recurring crank was not running, and the API's `/transfer-queue/ensure-crank` route fails with "Missing token query param". Transfers sat in the queue for over 30 minutes until we called `ensureTransferQueueCrank` on the rollup ourselves. `payments.ts` now does that from a throwaway key after each send and while waiting.
+- **Cost.** A private wrapped-SOL transfer costs about 0.0046 SOL in rent and fees on top of the amount, or about 0.0092 SOL from a fresh wallet (wrapped-SOL account plus delegated shuttle).
+- **Trust.** The recipient is hidden from Solana and from other rollup users, not from MagicBlock's TEE validator. As with private sessions, we don't yet check that validator's TDX quote against an allowlist.
+- **The operator still sees the session wallet.** It serves the session and is paid at close, as it would be for any user. It learns nothing about the funding wallet.
 
 ## Attested TLS
 
@@ -136,4 +164,4 @@ Before vLLM can start, `gpu-cc-ready.service` checks that CC mode is on and deve
 - **GPU evidence is tied to this VM by the measured gateway code, not by the hardware.** The report_data nonce is public, so the hardware alone does not stop a different GPU elsewhere from attesting to it. The measured gateway only asks its own GPUs, and CC mode encrypts the CPU–GPU link.
 - The enclave's receipt ledger is in memory. If the enclave restarts, its cumulative count starts over and falls below what has already been recorded, so newer receipts are rejected as non-monotonic until it catches up. Private sessions keep the recorded spend in the rollup, but the enclave still needs to resume from it.
 - If the enclave key (the TEE) is compromised, it can sign for anything up to the escrow. That is why the measurement allowlist and real attestation matter.
-- Payments are public SOL transfers, and session PDAs link users to enclaves. Private sessions hide per-request usage (Phase 3); hiding who pays whom is Phase 4.
+- Session PDAs link the session wallet to an enclave. Private sessions hide per-request usage (Phase 3), and private funding hides which wallet stands behind the session wallet (Phase 4), within the limits listed there.
