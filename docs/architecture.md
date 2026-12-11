@@ -71,13 +71,32 @@ measurement = sha256(SNP launch measurement ‖ PCR values)
 
 PCR 5 (boot config) and PCR 10 (IMA) change across reboots, so they are excluded. With the measured image (`image/`), PCR 8 carries the kernel command line, which includes the dm-verity root hash of the gateway's filesystem. So the measurement also pins the gateway code, Python and OS userland. The measurement covers the paravisor, firmware, bootloader, kernel and initrd. It changes when any of those change, for example after a kernel update. When that happens the admin must approve the new measurement onchain.
 
+## NVIDIA H100 attestation (GPU VMs)
+
+On NCCadsH100v5 VMs, the gateway runs with `GPU_ATTESTATION=nvidia` and adds one entry per GPU to the azure-snp evidence:
+
+```
+NVIDIA Device Identity CA (pinned in sdk/src/nvidia-roots.ts)
+  └─ GH100 Identity ─ Provisioner ICA ─ GSP BROM ─ GSP FMC leaf (FWID extension)
+       └─ SPDM GET_MEASUREMENTS request ‖ response, ECDSA P-384
+            request nonce = report_data       (same binding as the CPU evidence)
+            64 measurement blocks             (firmware, VBIOS, driver-loaded state)
+            opaque FWID = leaf certificate FWID
+gpu measurement = sha256(measurement blocks, in index order)
+measurement     = sha256(cpu measurement ‖ gpu measurement 0 ‖ …)
+```
+
+Before vLLM can start, `gpu-cc-ready.service` checks that CC mode is on and developer-tools mode is off, then sets the GPU ready state. It is part of the measured image, so a client that accepts the measurement also gets that check. The image also pins the NVIDIA driver, vLLM and the exact model weights.
+
 ## Known gaps
 
 - **Application code is measured only on the image path.** Gateways deployed with `deploy/azure/deploy.sh` onto a stock VM are not measured; root can change their code. Gateways booted from `image/` (dm-verity root, root hash in the PCR 8 command line) are measured. Only approve measurements from the image path. See `image/README.md`.
 - **The expected measurement is learned on first boot.** It is not yet computed offline from the reproducible build manifest.
 - **Microsoft's paravisor is in the trusted computing base.** This is inherent to Azure confidential VMs. Its measurement is part of ours.
 - **Minimum TCB versions are not enforced**, and the VCEK certificate's chip and TCB extensions are not compared with the report.
-- **Only AMD Milan is supported.** Genoa (DCasv6) needs its ARK pinned.
+- **AMD Milan and Genoa roots are pinned**, but there is no Genoa hardware fixture yet; the first H100 VM provides one.
+- **GPU measurements are not compared with NVIDIA's reference values (RIMs), and GPU certificates are not checked for revocation (OCSP).** The GPU measurement is approved onchain like the CPU one. A GPU with different VBIOS firmware therefore gives a different measurement that needs approval.
+- **GPU evidence is tied to this VM by the measured gateway code, not by the hardware.** The report_data nonce is public, so the hardware alone does not stop a different GPU elsewhere from attesting to it. The measured gateway only asks its own GPUs, and CC mode encrypts the CPU–GPU link.
 - The receipt ledger is in memory. If the enclave restarts, its cumulative count starts over and falls below what has already been settled, so the operator cannot settle older usage until it catches up. Phase 3 moves the ledger into a PER.
 - If the enclave key (the TEE) is compromised, it can sign for anything up to the escrow. That is why the measurement allowlist and real attestation matter.
 - Payments are public SOL transfers, and session PDAs link users to enclaves. Fixing this is the privacy work in Phases 3 and 4.
