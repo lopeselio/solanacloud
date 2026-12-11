@@ -4,10 +4,13 @@ pub const CONFIG_SEED: &[u8] = b"config";
 pub const MEASUREMENT_SEED: &[u8] = b"measurement";
 pub const ENCLAVE_SEED: &[u8] = b"enclave";
 pub const SESSION_SEED: &[u8] = b"session";
+pub const PROVIDER_SEED: &[u8] = b"provider";
 
 pub const MAX_LABEL_LEN: usize = 32;
 pub const MAX_MODEL_LEN: usize = 64;
 pub const MAX_ENDPOINT_LEN: usize = 128;
+pub const MAX_NAME_LEN: usize = 32;
+pub const MAX_URL_LEN: usize = 128;
 
 /// After expiry, the operator has this long to settle before the user can close.
 pub const SETTLE_GRACE_SECS: i64 = 60 * 60;
@@ -29,6 +32,28 @@ pub struct Measurement {
     pub approved: bool,
     #[max_len(MAX_LABEL_LEN)]
     pub label: String,
+    pub bump: u8,
+}
+
+/// A marketplace provider: one per operator, kept across enclave
+/// re-registrations so reputation survives image upgrades. Only the program
+/// writes the counters, from sessions it escrows and receipts it verifies.
+#[account]
+#[derive(InitSpace)]
+pub struct Provider {
+    pub operator: Pubkey,
+    #[max_len(MAX_NAME_LEN)]
+    pub name: String,
+    #[max_len(MAX_URL_LEN)]
+    pub url: String,
+    pub registered_at: i64,
+    /// Sessions users have funded against this provider's enclaves.
+    pub sessions_opened: u64,
+    /// Settlements that paid out against a verified enclave receipt.
+    pub settlements: u64,
+    /// Total lamports earned through verified receipts.
+    pub lamports_earned: u64,
+    pub last_settled_at: i64,
     pub bump: u8,
 }
 

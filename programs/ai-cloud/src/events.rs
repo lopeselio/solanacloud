@@ -33,3 +33,9 @@ pub struct SessionClosed {
     pub session: Pubkey,
     pub refunded: u64,
 }
+
+#[event]
+pub struct ProviderRegistered {
+    pub provider: Pubkey,
+    pub operator: Pubkey,
+}

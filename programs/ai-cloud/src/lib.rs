@@ -33,6 +33,18 @@ pub mod ai_cloud {
         instructions::measurement::set_approval(ctx, approved)
     }
 
+    pub fn register_provider(ctx: Context<RegisterProvider>, name: String, url: String) -> Result<()> {
+        instructions::provider::register(ctx, name, url)
+    }
+
+    pub fn update_provider(
+        ctx: Context<UpdateProvider>,
+        name: Option<String>,
+        url: Option<String>,
+    ) -> Result<()> {
+        instructions::provider::update(ctx, name, url)
+    }
+
     pub fn register_enclave(ctx: Context<RegisterEnclave>, args: RegisterEnclaveArgs) -> Result<()> {
         instructions::enclave::register(ctx, args)
     }
