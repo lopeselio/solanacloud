@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash, X509Certificate } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { PinnedTransport, TlsPinError } from "../src/transport.ts";
+import { createServer as createHttpServer } from "node:http";
+import { fetchUnverifiedJson, PinnedTransport, TlsPinError } from "../src/transport.ts";
 
 describe("PinnedTransport", () => {
   let server: Server;
@@ -57,5 +58,21 @@ describe("PinnedTransport", () => {
     const t = new PinnedTransport("00".repeat(32));
     await assert.rejects(t.fetch(url), (e: any) => e.cause instanceof TlsPinError || e instanceof TlsPinError);
     await t.close();
+  });
+});
+
+describe("fetchUnverifiedJson", () => {
+  it("reads a plain-HTTP development gateway", async () => {
+    const srv = createHttpServer((_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ tee: "stub" }));
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const { port } = srv.address() as AddressInfo;
+    try {
+      assert.deepEqual(await fetchUnverifiedJson(`http://127.0.0.1:${port}/`), { tee: "stub" });
+    } finally {
+      srv.close();
+    }
   });
 });

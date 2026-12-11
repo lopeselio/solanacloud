@@ -64,6 +64,12 @@ export class PinnedTransport {
  * it to send prompts.
  */
 export async function fetchUnverifiedJson<T = unknown>(url: string): Promise<T> {
+  if (url.startsWith("http://")) {
+    // Local development gateways (stub attestation) serve plain HTTP.
+    const res = await undiciFetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return (await res.json()) as T;
+  }
   const t = new PinnedTransport();
   try {
     const res = await t.fetch(url);
