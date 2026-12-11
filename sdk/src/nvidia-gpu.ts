@@ -19,6 +19,7 @@
  */
 import { X509Certificate, createHash, verify as cryptoVerify } from "node:crypto";
 import { NVIDIA_DEVICE_ROOT } from "./nvidia-roots.ts";
+import { extensionValue } from "./x509-ext.ts";
 
 export class GpuError extends Error {}
 
@@ -108,37 +109,11 @@ function splitPems(chain: string): X509Certificate[] {
 
 /** Hopper puts the FWID in the last 48 bytes of the TCG DICE extension. */
 function certFwid(leaf: X509Certificate): Buffer {
-  const der = leaf.raw;
   for (const oid of TCG_DICE_FWID_OIDS) {
-    const enc = encodeOid(oid);
-    const at = der.indexOf(enc);
-    if (at < 0) continue;
-    // OID, optional critical BOOLEAN, then OCTET STRING with the extension value.
-    let p = at + enc.length;
-    if (der[p] === 0x01) p += 3;
-    if (der[p] !== 0x04) continue;
-    const { len, hdr } = derLen(der, p + 1);
-    const value = der.subarray(p + 1 + hdr, p + 1 + hdr + len);
-    return value.subarray(value.length - 48);
+    const value = extensionValue(leaf, oid);
+    if (value) return value.subarray(value.length - 48);
   }
   throw new GpuError("GPU leaf certificate has no FWID extension");
-}
-
-function encodeOid(oid: string): Buffer {
-  const parts = oid.split(".").map(Number);
-  const body = [40 * parts[0] + parts[1]];
-  for (const n of parts.slice(2)) {
-    const bytes = [n & 0x7f];
-    for (let v = n >> 7; v > 0; v >>= 7) bytes.unshift((v & 0x7f) | 0x80);
-    body.push(...bytes);
-  }
-  return Buffer.from([0x06, body.length, ...body]);
-}
-
-function derLen(b: Buffer, at: number): { len: number; hdr: number } {
-  if (b[at] < 0x80) return { len: b[at], hdr: 1 };
-  const n = b[at] & 0x7f;
-  return { len: b.readUIntBE(at + 1, n), hdr: 1 + n };
 }
 
 /** Leaf → … → pinned NVIDIA root. Returns the leaf. */
