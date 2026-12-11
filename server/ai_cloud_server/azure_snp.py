@@ -29,9 +29,13 @@ import tempfile
 import threading
 import urllib.request
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .attestation import AttestationProvider
 from .keys import EnclaveKey
+
+if TYPE_CHECKING:
+    from .nvidia_gpu import NvidiaGpus
 
 HCL_REPORT_INDEX = "0x1400001"
 USER_DATA_INDEX = "0x1400002"
@@ -56,12 +60,30 @@ def combined_measurement(snp_meas: bytes, pcr_values: bytes) -> bytes:
     return hashlib.sha256(snp_meas + pcr_values).digest()
 
 
+def gpu_measurement(report: bytes) -> bytes:
+    """sha256 over the SPDM measurement blocks, in index order (matches the SDK)."""
+    resp = report[37:]
+    record = resp[8 : 8 + int.from_bytes(resp[5:8], "little")]
+    blocks: dict[int, bytes] = {}
+    i = 0
+    while i < len(record):
+        size = int.from_bytes(record[i + 2 : i + 4], "little")
+        m = record[i + 4 : i + 4 + size]
+        blocks[record[i]] = m[3 : 3 + int.from_bytes(m[1:3], "little")]
+        i += 4 + size
+    h = hashlib.sha256()
+    for k in sorted(blocks):
+        h.update(blocks[k])
+    return h.digest()
+
+
 class AzureSnpAttestation(AttestationProvider):
     tee = "azure-snp"
 
-    def __init__(self, key: EnclaveKey):
+    def __init__(self, key: EnclaveKey, gpus: "NvidiaGpus | None" = None):
         super().__init__(key)
         self._lock = threading.Lock()
+        self._gpus = gpus
         self._thim: dict | None = None
         self._measurement: bytes | None = None
 
@@ -110,10 +132,19 @@ class AzureSnpAttestation(AttestationProvider):
     def measurement(self) -> bytes:
         if self._measurement is None:
             ev = self._collect(b"\0" * 32)
-            self._measurement = combined_measurement(
-                snp_measurement(ev["hcl_report"]), ev["pcr_values"]
-            )
+            self._measurement = self._full_measurement(ev, b"\0" * 32)
         return self._measurement
+
+    def _full_measurement(self, ev: dict, rd: bytes, gpus: list[dict] | None = None) -> bytes:
+        cpu = combined_measurement(snp_measurement(ev["hcl_report"]), ev["pcr_values"])
+        if not self._gpus:
+            return cpu
+        if gpus is None:
+            gpus = self._gpus.evidence(rd)
+        h = hashlib.sha256(cpu)
+        for g in gpus:
+            h.update(gpu_measurement(bytes.fromhex(g["attestation_report"])))
+        return h.digest()
 
     def quote(self, report_data: bytes) -> bytes:  # pragma: no cover - unused
         raise NotImplementedError("azure-snp returns structured evidence via report()")
@@ -122,7 +153,8 @@ class AzureSnpAttestation(AttestationProvider):
         rd = self.report_data(nonce)
         ev = self._collect(rd)
         thim = self._thim_certs()
-        measurement = combined_measurement(snp_measurement(ev["hcl_report"]), ev["pcr_values"])
+        gpus = self._gpus.evidence(rd) if self._gpus else []
+        measurement = self._full_measurement(ev, rd, gpus)
         b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
         return {
             "version": 2,
@@ -143,5 +175,6 @@ class AzureSnpAttestation(AttestationProvider):
                 },
                 "vcek_cert": thim["vcekCert"],
                 "cert_chain": thim["certificateChain"],
+                **({"gpus": gpus} if gpus else {}),
             },
         }
