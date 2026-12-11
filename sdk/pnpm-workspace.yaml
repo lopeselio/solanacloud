@@ -3,3 +3,6 @@ allowBuilds:
   esbuild: true
   utf-8-validate: false
   bigint-buffer: false
+minimumReleaseAgeExclude:
+  - '@x402/core@2.34.0'
+  - '@x402/svm@2.34.0'
