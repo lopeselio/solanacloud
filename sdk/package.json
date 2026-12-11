@@ -10,10 +10,12 @@
     "sync-idl": "cp ../target/idl/ai_cloud.json src/idl/ai_cloud.json && cp ../target/types/ai_cloud.ts src/idl/ai_cloud.ts",
     "test": "node --test --import tsx test/*.test.ts",
     "demo": "tsx scripts/demo.ts",
-    "attest": "tsx scripts/attest.ts"
+    "attest": "tsx scripts/attest.ts",
+    "private-demo": "tsx scripts/private-demo.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",
+    "@magicblock-labs/ephemeral-rollups-sdk": "0.20.1",
     "@noble/curves": "^2.5.0",
     "@noble/hashes": "^2.5.0",
     "@solana/web3.js": "^1.99.0",
