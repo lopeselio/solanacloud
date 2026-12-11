@@ -16,7 +16,8 @@
  │  Config ─ admin                                                                 │
  │  Measurement[hash] ─ approved enclave image (reproducible build → measurement)  │
  │  Enclave[operator] ─ signer pubkey, measurement, model, price                   │
- │  Session[user, enclave] ─ escrowed lamports, spent, expiry                      │
+ │  Provider[operator] ─ name, reputation written only by the program              │
+ │  Session[user, enclave] ─ escrowed lamports, spent, paid, expiry                │
  └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -42,6 +43,35 @@
    - the cumulative cost is at least the current spend and at most the deposit.
 
    The operator can therefore only claim what the attested enclave signed for. A replayed older receipt is rejected.
+
+## Private sessions (MagicBlock PER)
+
+A session can run inside a MagicBlock Private Ephemeral Rollup, on MagicBlock's TEE validator. Per-request accounting then happens off the base layer and stays private, and only the net result settles on Solana.
+
+| Step | Where | Instruction | Who signs |
+|---|---|---|---|
+| Open, escrow lamports | base | `open_session` | user |
+| Hand the session to the TEE validator | base | `delegate_session` (also pre-funds the permission rent) | user |
+| Restrict reads and tx visibility to user + operator | rollup | `create_session_permission` | user or operator |
+| Per request: verify the enclave receipt, advance `spent` | rollup | `[Ed25519Program, record_usage]` | operator |
+| Optional checkpoint | rollup | `commit_session` | user or operator |
+| End the private session | rollup | `close_session_permission`, `undelegate_session` | user or operator |
+| Pay the net, refund the rest | base | `close_session` | operator, or user after expiry |
+
+Why this shape:
+
+- **Every writable account in a rollup transaction must be delegated.** So `record_usage` writes only the session: it moves no lamports and doesn't touch the provider. `Session.paid` records what has already been paid out. `close_session` pays `spent - paid` once and credits reputation.
+- **While delegated, the base-layer copy is owned by the delegation program.** Settle, top-up and close are refused on it, and nobody can pay out or refund in the middle of a private session.
+- **Receipts are checked exactly as on the base layer.** The Ed25519 precompile and instruction introspection run inside the rollup, so the same checks apply: signer pinned at open, this session, monotonic, capped by the deposit.
+
+What stays public: opening (user, enclave, deposit), delegation, and the final committed `spent` with its payout. The number, timing and size of individual requests do not reach the base layer. In the devnet demo, the base copy shows `spent=0` until the end, and a stranger logged in to the TEE can't read the account.
+
+Gaps:
+
+- **Trust in MagicBlock's TEE validator.** We authenticate to it with the signed-challenge login, but we don't yet check its TDX quote against an allowlisted measurement (`verifyTeeRpcIntegrity` checks that the quote is genuine, not which code runs).
+- **Liveness.** If the rollup stalls, the session stays delegated and its escrow is locked until it is undelegated. The program has no base-layer timeout of its own.
+- **Commit budget.** Without the fee-vault path, a delegation accepts at most ten plain commits, so checkpoints are sparse by design.
+- **Linkability.** Who paid which enclave is still visible at open and close. Phase 4 targets that.
 
 ## Attested TLS
 
@@ -97,6 +127,6 @@ Before vLLM can start, `gpu-cc-ready.service` checks that CC mode is on and deve
 - **AMD Milan and Genoa roots are pinned**, but there is no Genoa hardware fixture yet; the first H100 VM provides one.
 - **GPU measurements are not compared with NVIDIA's reference values (RIMs), and GPU certificates are not checked for revocation (OCSP).** The GPU measurement is approved onchain like the CPU one. A GPU with different VBIOS firmware therefore gives a different measurement that needs approval.
 - **GPU evidence is tied to this VM by the measured gateway code, not by the hardware.** The report_data nonce is public, so the hardware alone does not stop a different GPU elsewhere from attesting to it. The measured gateway only asks its own GPUs, and CC mode encrypts the CPU–GPU link.
-- The receipt ledger is in memory. If the enclave restarts, its cumulative count starts over and falls below what has already been settled, so the operator cannot settle older usage until it catches up. Phase 3 moves the ledger into a PER.
+- The enclave's receipt ledger is in memory. If the enclave restarts, its cumulative count starts over and falls below what has already been recorded, so newer receipts are rejected as non-monotonic until it catches up. Private sessions keep the recorded spend in the rollup, but the enclave still needs to resume from it.
 - If the enclave key (the TEE) is compromised, it can sign for anything up to the escrow. That is why the measurement allowlist and real attestation matter.
-- Payments are public SOL transfers, and session PDAs link users to enclaves. Fixing this is the privacy work in Phases 3 and 4.
+- Payments are public SOL transfers, and session PDAs link users to enclaves. Private sessions hide per-request usage (Phase 3); hiding who pays whom is Phase 4.
