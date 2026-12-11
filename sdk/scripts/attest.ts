@@ -34,6 +34,11 @@ console.log(
       snp_measurement: v.snpMeasurement.slice(0, 24) + "…",
       pcr8_cmdline: v.pcrValues[8].slice(0, 16) + "…",
       pcr9_kernel_initrd: v.pcrValues[9].slice(0, 16) + "…",
+      gpus: v.gpus.map((g) => ({
+        measurement: g.measurement.slice(0, 16) + "…",
+        driver: g.driverVersion,
+        vbios: g.vbiosVersion,
+      })),
       signer: r.signer,
       tls_key_attested: true,
     },
