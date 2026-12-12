@@ -121,7 +121,7 @@ client ── chat + X-AI-Cloud-Credit: grant ──▶ enclave (attested TLS)
            checks the operator's signature (CREDIT_ISSUERS), this enclave, expiry, credit left; bills receipts under the credit id
 ```
 
-The credit id is 32 random bytes chosen by the client per purchase, so one wallet's purchases share no id. The billing service never sees prompts, and the enclave never sees the payment. `pnpm -C billing credits-demo` runs it against a local gateway. In the last run, an x402 payment of 0.003 USDC settled in 2.8 s and bought 20,000 lamports of credit. The gateway served 63 requests and answered the 64th with 402 "credit used up".
+The credit id is 32 random bytes chosen by the client per purchase, so one wallet's purchases share no id. The billing service never sees prompts, and the enclave never sees the payment. `pnpm -C billing credits-demo` runs it against a local gateway. In the last run, an x402 payment of 0.003 USDC settled in 2.8 s and bought 20,000 lamports of credit. The gateway served 63 requests and answered the 64th with 402 "credit used up". With RingPay, a private transfer of 20,000 lamports from a 0.003 SOL shielded balance confirmed in 10.5 s and bought the same credit, with the same 63 requests served. That transaction ([3LM2nCSJ…](https://explorer.solana.com/tx/3LM2nCSJsaXVkssHa1PG9XPVDXoDmvXzusJUxc4qNfkjswdC1iEjA2tPdmPSnWhCVKVBQnNWFWnsHW7WeNXMMkYJ?cluster=devnet)) shows the payer signing a call to the ring program and moving only fees and pool rent; no 20,000-lamport transfer to the operator is visible.
 
 Trade-offs against escrowed sessions:
 
